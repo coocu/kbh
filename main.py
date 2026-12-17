@@ -870,8 +870,10 @@ def _ticket_balance(
 
 def _check_ticket(
     db: Session, policy: MemberPolicy | None, kind: str, now: datetime
-) -> date:
-    """이용권이 있는지 확인한 뒤 차감 기준일을 반환한다."""
+) -> date | None:
+    """추가기능을 켠 이용자만 한도를 검사하고 차감 기준일을 반환한다."""
+    if policy is None or not policy.ticket_limits_enabled:
+        return None
     today = _aware_utc(now).astimezone(TICKET_TIMEZONE).date()
     remaining = _ticket_balance(db, policy, kind, today)
     label = "예약권" if kind == "booking" else "취소권"
@@ -2007,8 +2009,9 @@ def create_reservation(
             end_at=end,
         )
         db.add(reservation)
-        db.flush()
-        _record_ticket(db, user, reservation.id, "booking", used_on)
+        if used_on is not None:
+            db.flush()
+            _record_ticket(db, user, reservation.id, "booking", used_on)
         db.commit()
         db.refresh(reservation)
         return public_reservation(reservation)
@@ -2333,18 +2336,18 @@ def cancel_my_reservation(
 
     policy = _get_member_policy(db, user)
     used_on = _check_ticket(db, policy, "cancellation", current)
-    # 즉시 반환을 선택해도 잔여 취소권 검사는 그대로 하고, 순차감만 생략한다.
-    if not policy.refund_cancellation:
-        _record_ticket(db, user, row.id, "cancellation", used_on)
-    if policy and policy.refund_booking_on_cancel:
-        # 직접 사용한 원래 1건만 복구한다. 대리예약이나 지난 기간의 예약으로
-        # 오늘 사용할 수 있는 횟수가 한도 이상으로 늘어나지 않는다.
-        db.execute(delete(MemberTicketUse).where(
-            MemberTicketUse.academy_id == academy_id,
-            MemberTicketUse.user_id == user.id,
-            MemberTicketUse.reservation_id == row.id,
-            MemberTicketUse.kind == "booking",
-        ))
+    if used_on is not None and policy is not None:
+        # 즉시 반환을 선택해도 잔여 취소권 검사는 그대로 하고, 순차감만 생략한다.
+        if not policy.refund_cancellation:
+            _record_ticket(db, user, row.id, "cancellation", used_on)
+        if policy.refund_booking_on_cancel:
+            # 이용자가 직접 차감한 원래 신청일의 예약권만 복구한다.
+            db.execute(delete(MemberTicketUse).where(
+                MemberTicketUse.academy_id == academy_id,
+                MemberTicketUse.user_id == user.id,
+                MemberTicketUse.reservation_id == row.id,
+                MemberTicketUse.kind == "booking",
+            ))
     row.cancelled_at = current
     row.cancel_reason = reason
     db.commit()

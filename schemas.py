@@ -73,6 +73,7 @@ TicketCount = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
 
 
 class MemberTicketSettings(BaseModel):
+    ticket_limits_enabled: StrictBool = False
     booking_daily_limit: TicketCount | None = None
     booking_weekly_limit: TicketCount | None = None
     booking_monthly_limit: TicketCount | None = None

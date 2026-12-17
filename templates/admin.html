@@ -107,6 +107,7 @@
     .booking-options { display:flex; align-items:center; flex-wrap:wrap; gap:0 16px; }
     .booking-options .inline-check { white-space:nowrap; cursor:pointer; }
     .booking-options .booking-block { color:var(--red); font-weight:700; accent-color:var(--red); }
+    .booking-options .ticket-toggle { color:var(--blue-hover); font-weight:700; }
     .booking-options input:disabled + span { color:var(--muted); }
     .booking-options + .booking-block-note { color:var(--red); margin:4px 0; font-size:14px; }
     .member-limits-open {
@@ -119,6 +120,7 @@
       border-top:2px solid; border-right:2px solid; transform:rotate(45deg);
     }
     .member-limits-saved { margin-top:8px; font-size:14px; color:var(--green); }
+    .member-create-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-width:280px; margin:8px 0 8px auto; }
     #memberLimitsForm { overscroll-behavior:contain; }
     #memberLimitsForm h2 { margin-bottom:4px; }
     #memberLimitsUser { overflow-wrap:anywhere; }
@@ -149,6 +151,9 @@
     .limit-guide p + p { margin-top:6px; }
     #memberLimitsError { margin:10px 0 0; font-size:14px; color:var(--red); }
     @media (max-width:480px) {
+      .booking-options { column-gap:10px; font-size:14px; }
+      .booking-options .inline-check { gap:4px; }
+      .member-create-actions { max-width:none; }
       .limit-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
       .limit-grid-heading { display:none; }
       .limit-name { grid-column:1 / -1; padding-bottom:0 !important; }
@@ -156,11 +161,11 @@
       .ticket-options label { grid-template-columns:auto 1fr; padding-block:5px; }
       .ticket-options .muted { grid-column:2; }
     }
-    #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)) max-content; }
-    @media (max-width:960px) {
-      #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
-      #tab-members .booking-options { grid-column:1 / -1; }
+    @media (max-width:380px) {
+      .booking-options .inline-check:first-child { flex-basis:100%; }
     }
+    #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    #tab-members .booking-options { grid-column:1 / -1; }
     .policy-grid .booking-block-note { grid-column:1 / -1; }
     .weekday-checks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .weekday-check { display:flex; flex-direction:column; align-items:center; gap:7px; font-weight:700; }
@@ -662,16 +667,21 @@
             <input id="userBookingBlocked" type="checkbox" onchange="syncBookingBlock('user')">
             예약 불가
           </label>
+          <label class="inline-check ticket-toggle">
+            <input id="userTicketLimitsEnabled" type="checkbox" autocomplete="off" aria-controls="newMemberLimitsOpen" onchange="syncTicketToggle('user')">
+            추가기능 사용
+          </label>
         </div>
         <div id="userBookingBlockNote" class="booking-block-note" role="status" hidden>예약 불가를 해제할 때까지 이용자와 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
       </div>
-      <div class="row" style="justify-content:flex-end">
+      <div class="member-create-actions">
+        <button type="button" id="newMemberLimitsOpen" class="secondary" disabled aria-haspopup="dialog" aria-controls="memberLimitsModal" onclick="openMemberLimits('user')">추가기능</button>
         <button class="primary" onclick="createAuthorizedUser()">이용자 등록</button>
       </div>
+      <div id="newMemberLimitsSaved" class="member-limits-saved" role="status" hidden>이용자 등록 시 추가기능 설정이 저장됩니다.</div>
       <div class="muted">
-        <strong>등록 후 수정 → 추가기능에서 예약권과 취소권을 설정하세요.</strong><br>
-        추가예약 OFF는 예약시간이 끝난 뒤 지정된 시간만큼 다시 예약할 수 있고,
-        ON은 각 예약이 제한시간 이내이면 추가 예약이 가능합니다.
+        예약권·취소권을 설정하려면 ‘추가기능 사용’을 체크하세요.
+        ‘추가예약 가능’을 체크하면 기존 예약이 끝나기 전에도 추가로 예약할 수 있습니다.
       </div>
 
       <div class="row" style="margin-top:12px">
@@ -852,9 +862,13 @@
           <input id="editUserBookingBlocked" type="checkbox" onchange="syncBookingBlock('editUser')">
           예약 불가
         </label>
+        <label class="inline-check ticket-toggle">
+          <input id="editUserTicketLimitsEnabled" type="checkbox" autocomplete="off" aria-controls="memberLimitsOpen" onchange="syncTicketToggle('editUser')">
+          추가기능 사용
+        </label>
       </div>
       <div id="editUserBookingBlockNote" class="booking-block-note" role="status" hidden>기존 예약은 유지됩니다. 차단 중에는 이용자와 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
-      <button type="button" id="memberLimitsOpen" class="member-limits-open secondary" aria-haspopup="dialog" aria-controls="memberLimitsModal" onclick="openMemberLimits()">
+      <button type="button" id="memberLimitsOpen" class="member-limits-open secondary" disabled aria-haspopup="dialog" aria-controls="memberLimitsModal" onclick="openMemberLimits()">
         추가기능 <span>예약권·취소권 설정</span>
       </button>
       <div id="memberLimitsSaved" class="member-limits-saved" role="status" hidden>추가기능 설정을 저장했습니다.</div>
@@ -901,7 +915,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" onclick="closeMemberLimits()">취소</button>
-        <button type="submit" class="primary">설정 저장</button>
+        <button type="submit" class="primary" id="memberLimitsSubmit">설정 저장</button>
       </div>
     </form>
   </div>
@@ -2427,6 +2441,16 @@ function syncBookingBlock(prefix) {
   document.getElementById(prefix + 'BookingBlockNote').hidden = !blocked;
 }
 
+// 신규 이용자는 등록 시 한도와 사용 여부를 한 번에 저장한다.
+let newMemberLimits = {};
+
+function syncTicketToggle(prefix) {
+  const enabled = document.getElementById(prefix + 'TicketLimitsEnabled').checked;
+  const creating = prefix === 'user';
+  document.getElementById(creating ? 'newMemberLimitsOpen' : 'memberLimitsOpen').disabled = !enabled;
+  document.getElementById(creating ? 'newMemberLimitsSaved' : 'memberLimitsSaved').hidden = true;
+}
+
 function readBookingLimit(value) {
   const text = String(value ?? '').trim();
   if (!text) return null;
@@ -2461,6 +2485,8 @@ async function createAuthorizedUser() {
         booking_limit_hours,
         allow_additional_booking,
         booking_blocked,
+        ...newMemberLimits,
+        ticket_limits_enabled: document.getElementById('userTicketLimitsEnabled').checked,
       })
     });
     document.getElementById('userName').value='';
@@ -2468,6 +2494,9 @@ async function createAuthorizedUser() {
     document.getElementById('userBookingLimit').value='';
     document.getElementById('userAllowAdditional').checked=false;
     document.getElementById('userBookingBlocked').checked=false;
+    newMemberLimits = {};
+    document.getElementById('userTicketLimitsEnabled').checked=false;
+    syncTicketToggle('user');
     syncBookingBlock('user');
     await loadAuthorizedUsers();
   } catch(e) { alert(e.message); }
@@ -2687,7 +2716,8 @@ function openMemberEditor(id) {
   document.getElementById('editUserBookingLimit').value = row.booking_limit_hours ?? '';
   document.getElementById('editUserAllowAdditional').checked = !!row.allow_additional_booking;
   document.getElementById('editUserBookingBlocked').checked = !!row.booking_blocked;
-  document.getElementById('memberLimitsSaved').hidden = true;
+  document.getElementById('editUserTicketLimitsEnabled').checked = !!row.ticket_limits_enabled;
+  syncTicketToggle('editUser');
   syncBookingBlock('editUser');
   document.getElementById('memberEditModal').classList.add('active');
 }
@@ -2718,6 +2748,10 @@ async function showMemberBalance(id) {
   const time = document.getElementById('memberLimitsTime');
   const cells = document.querySelectorAll('#memberLimitsForm .limit-grid small');
   for (const cell of cells) cell.textContent = '';
+  if (id == null) {
+    time.textContent = '';
+    return;
+  }
   time.textContent = '남은 횟수를 확인하고 있습니다.';
   try {
     const balance = await api('/api/admin/users/'+id+'/ticket-balance');
@@ -2734,21 +2768,27 @@ async function showMemberBalance(id) {
   }
 }
 
-function openMemberLimits() {
-  const id = Number(document.getElementById('editUserId').value);
-  const row = authorizedUserRows.find(u => u.id === id);
+function openMemberLimits(prefix = 'editUser') {
+  if (!document.getElementById(prefix + 'TicketLimitsEnabled').checked) return;
+  const creating = prefix === 'user';
+  const id = creating ? null : Number(document.getElementById('editUserId').value);
+  const row = creating ? newMemberLimits : authorizedUserRows.find(u => u.id === id);
   if (!row) return alert('이용자 정보를 찾을 수 없습니다.');
 
   const form = document.getElementById('memberLimitsForm');
+  form.dataset.prefix = prefix;
   for (const input of form.querySelectorAll('.limit-grid input')) {
     input.value = row[input.name] ?? '';
     input.removeAttribute('aria-invalid');
   }
   for (const input of form.querySelectorAll('input[type="checkbox"]')) input.checked = !!row[input.name];
   updateTicketNotice();
-  document.getElementById('memberLimitsUser').textContent = row.name;
+  document.getElementById('memberLimitsUser').textContent = creating
+    ? document.getElementById('userName').value.trim() || '신규 이용자'
+    : row.name;
+  document.getElementById('memberLimitsSubmit').textContent = creating ? '설정 적용' : '설정 저장';
   document.getElementById('memberLimitsError').hidden = true;
-  document.getElementById('memberLimitsSaved').hidden = true;
+  document.getElementById(creating ? 'newMemberLimitsSaved' : 'memberLimitsSaved').hidden = true;
   // 상위 창의 아직 저장하지 않은 입력은 그대로 둔다.
   document.getElementById('memberEditModal').classList.remove('active');
   document.getElementById('memberLimitsModal').classList.add('active');
@@ -2758,17 +2798,21 @@ function openMemberLimits() {
 }
 
 function closeMemberLimits() {
-  if (document.getElementById('memberLimitsForm').hasAttribute('aria-busy')) return;
+  const form = document.getElementById('memberLimitsForm');
+  if (form.hasAttribute('aria-busy')) return;
+  const creating = form.dataset.prefix === 'user';
+  delete form.dataset.prefix;
   memberBalanceRequest++;
   document.getElementById('memberLimitsModal').classList.remove('active');
-  document.getElementById('memberEditModal').classList.add('active');
-  document.getElementById('memberLimitsOpen').focus();
+  if (!creating) document.getElementById('memberEditModal').classList.add('active');
+  document.getElementById(creating ? 'newMemberLimitsOpen' : 'memberLimitsOpen').focus();
 }
 
 async function saveMemberLimits() {
   const form = document.getElementById('memberLimitsForm');
   if (form.hasAttribute('aria-busy')) return;
-  const id = Number(document.getElementById('editUserId').value);
+  const prefix = form.dataset.prefix;
+  if (!prefix || !document.getElementById(prefix + 'TicketLimitsEnabled').checked) return;
   const error = document.getElementById('memberLimitsError');
   error.hidden = true;
   const body = {};
@@ -2786,6 +2830,15 @@ async function saveMemberLimits() {
     body[input.name] = text ? Number(text) : null;
   }
 
+  if (prefix === 'user') {
+    newMemberLimits = body;
+    closeMemberLimits();
+    document.getElementById('newMemberLimitsSaved').hidden = false;
+    return;
+  }
+
+  const id = Number(document.getElementById('editUserId').value);
+  body.ticket_limits_enabled = true;
   form.setAttribute('aria-busy', 'true');
   for (const control of form.elements) control.disabled = true;
   try {
@@ -2813,6 +2866,7 @@ async function saveMemberEdit() {
     category_id: categoryValue ? Number(categoryValue) : null,
     allow_additional_booking: document.getElementById('editUserAllowAdditional').checked,
     booking_blocked: document.getElementById('editUserBookingBlocked').checked,
+    ticket_limits_enabled: document.getElementById('editUserTicketLimitsEnabled').checked,
   };
   if (adminRole === 'admin') {
     const name = document.getElementById('editUserName').value.trim();
@@ -2869,7 +2923,7 @@ function renderAuthorizedUsers() {
 
   document.getElementById('authorizedUsers').innerHTML = users.map(u=>`
     <tr>
-      <td data-label="이름"><div><strong>${escapeHtml(u.name)}</strong><span class="ticket-missing">${missingTickets(u)}</span></div></td>
+      <td data-label="이름"><div><strong>${escapeHtml(u.name)}</strong><span class="ticket-missing">${u.ticket_limits_enabled ? missingTickets(u) : ''}</span></div></td>
       <td data-label="전화 끝 4자리">${escapeHtml(u.phone_last4)}</td>
       <td data-label="카테고리">${u.category_name ? `<span class="category-pill">${escapeHtml(u.category_name)}</span>` : '<span class="muted">미지정</span>'}</td>
       <td data-label="예약시간 제한">${u.booking_blocked
