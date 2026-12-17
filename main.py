@@ -839,17 +839,17 @@ def _begin_ticket_action(db: Session) -> None:
 def _ticket_balance(
     db: Session, policy: MemberPolicy | None, kind: str, today: date
 ) -> dict[str, int]:
-    """한국 날짜 기준으로 한도가 있는 기간만 조회한다. 표시와 실제 차감에 같은 기준을 쓴다."""
+    """한국 날짜 기준으로 양수인 한도만 집계한다. 빈 결과는 해당 이용권이 없다는 뜻이다."""
     if policy is None:
         return {}
     starts = {
         "daily": today,
-        "weekly": today - timedelta(days=today.weekday()),
+        "weekly": today - timedelta(days=today.isoweekday() % 7),  # 일요일부터 토요일까지
         "monthly": today.replace(day=1),
     }
     limits = {
         period: limit for period in starts
-        if (limit := getattr(policy, f"{kind}_{period}_limit")) is not None
+        if (limit := getattr(policy, f"{kind}_{period}_limit") or 0) > 0
     }
     if not limits:
         return {}
@@ -870,16 +870,18 @@ def _ticket_balance(
 
 def _check_ticket(
     db: Session, policy: MemberPolicy | None, kind: str, now: datetime
-) -> date | None:
-    """잠근 이용자의 한도를 확인한다. 차감 대상이면 이용일이 아닌 신청일을 반환한다."""
+) -> date:
+    """이용권이 있는지 확인한 뒤 차감 기준일을 반환한다."""
     today = _aware_utc(now).astimezone(TICKET_TIMEZONE).date()
     remaining = _ticket_balance(db, policy, kind, today)
+    label = "예약권" if kind == "booking" else "취소권"
+    if not remaining:
+        raise HTTPException(status_code=409, detail=f"사용 가능한 {label}이 없습니다. 관리자에게 문의해 주세요.")
     for period, count in remaining.items():
         if count == 0:
-            label = "예약권" if kind == "booking" else "취소권"
             when = {"daily": "오늘", "weekly": "이번 주", "monthly": "이번 달"}[period]
             raise HTTPException(status_code=409, detail=f"{when} 사용 가능한 {label}이 없습니다.")
-    return today if remaining else None
+    return today
 
 
 def _record_ticket(
@@ -2005,9 +2007,8 @@ def create_reservation(
             end_at=end,
         )
         db.add(reservation)
-        if used_on is not None:
-            db.flush()
-            _record_ticket(db, user, reservation.id, "booking", used_on)
+        db.flush()
+        _record_ticket(db, user, reservation.id, "booking", used_on)
         db.commit()
         db.refresh(reservation)
         return public_reservation(reservation)
@@ -2333,7 +2334,7 @@ def cancel_my_reservation(
     policy = _get_member_policy(db, user)
     used_on = _check_ticket(db, policy, "cancellation", current)
     # 즉시 반환을 선택해도 잔여 취소권 검사는 그대로 하고, 순차감만 생략한다.
-    if used_on is not None and not policy.refund_cancellation:
+    if not policy.refund_cancellation:
         _record_ticket(db, user, row.id, "cancellation", used_on)
     if policy and policy.refund_booking_on_cancel:
         # 직접 사용한 원래 1건만 복구한다. 대리예약이나 지난 기간의 예약으로

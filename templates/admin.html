@@ -68,6 +68,7 @@
     .badge[data-status="사용종료"] { background:var(--gray-bg); color:var(--muted); }
     .badge[data-status="이용중 종료"] { background:var(--amber-bg); color:var(--amber); }
     .member-limit-free { color:var(--muted); }
+    .ticket-missing:not(:empty) { display:block; margin-top:4px; color:var(--red); font-size:14px; font-weight:600; }
 
     .admin-tabs { overflow-x:auto; padding:12px 20px; }
     .admin-tabs-inner {
@@ -138,7 +139,11 @@
     .limit-grid:has(small:not(:empty)) small { min-height:20px; }
     #memberLimitsTime { margin-top:4px; font-size:13px; }
     .ticket-options { margin-top:14px; border-top:1px solid var(--line); padding-top:6px; }
-    .ticket-options label { cursor:pointer; font-weight:600; }
+    .ticket-options label {
+      display:grid; grid-template-columns:auto max-content 1fr; column-gap:8px; row-gap:0;
+      cursor:pointer; font-weight:600;
+    }
+    .ticket-options .muted { font-weight:400; }
     .limit-guide { margin-top:8px; padding:12px 14px; background:var(--subtle); border-radius:12px; }
     .limit-guide p { margin:0; }
     .limit-guide p + p { margin-top:6px; }
@@ -148,6 +153,8 @@
       .limit-grid-heading { display:none; }
       .limit-name { grid-column:1 / -1; padding-bottom:0 !important; }
       .limit-grid label span { display:block; margin-bottom:4px; color:var(--muted); font-size:14px; }
+      .ticket-options label { grid-template-columns:auto 1fr; padding-block:5px; }
+      .ticket-options .muted { grid-column:2; }
     }
     #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)) max-content; }
     @media (max-width:960px) {
@@ -593,7 +600,7 @@
           </label>
         </div>
         <div class="muted">시간은 1시간 단위입니다. 24는 다음 날 00:00을 뜻합니다.</div>
-        <div class="muted">사전예약을 켜면 당일 예약은 항상 가능하고, 지정 시각 이후에만 다음날부터 설정한 일수만큼 미래 예약이 열립니다.</div>
+        <div class="muted">사전예약을 켜면 지정 시각부터 다음 날 이후의 예약이 열립니다. 당일 예약과 사전예약 모두 예약권이 필요합니다.</div>
         <div id="rooms"></div>
       </section>
 
@@ -644,7 +651,7 @@
         </div>
         <div class="field">
           <label class="muted">예약시간 제한</label>
-          <input id="userBookingLimit" type="number" min="1" max="24" placeholder="미지정 = 자유">
+          <input id="userBookingLimit" type="number" min="1" max="24" placeholder="시간 제한 없음">
         </div>
         <div class="booking-options">
           <label class="inline-check">
@@ -662,7 +669,8 @@
         <button class="primary" onclick="createAuthorizedUser()">이용자 등록</button>
       </div>
       <div class="muted">
-        시간제한 미지정은 자유 예약입니다. 추가예약 OFF는 예약시간이 끝난 뒤 지정된 시간만큼 다시 예약할 수 있고,
+        <strong>등록 후 수정 → 추가기능에서 예약권과 취소권을 설정하세요.</strong><br>
+        추가예약 OFF는 예약시간이 끝난 뒤 지정된 시간만큼 다시 예약할 수 있고,
         ON은 각 예약이 제한시간 이내이면 추가 예약이 가능합니다.
       </div>
 
@@ -761,7 +769,7 @@
             <input id="editRoomAdvanceDays" type="number" min="1" max="90" value="3">
           </div>
         </div>
-        <div class="muted" style="margin-top:8px">예: 20:00 / 3일 → 매일 20:00 이후 다음날부터 3일치 예약이 가능합니다. 20:00 전에는 당일만 예약할 수 있고, 당일 예약은 항상 가능합니다.</div>
+        <div class="muted" style="margin-top:8px">20:00 / 3일로 설정하면 매일 20:00부터 다음 날 이후 3일치 예약이 열립니다. 당일 예약은 오픈시간과 관계없이 예약권으로 이용합니다.</div>
       </div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div style="font-weight:700">운영일</div>
@@ -833,7 +841,7 @@
       </div>
       <div class="field main-admin-only" style="margin-top:10px">
         <label class="muted">예약시간 제한</label>
-        <input id="editUserBookingLimit" type="number" min="1" max="24" placeholder="미지정 = 자유">
+        <input id="editUserBookingLimit" type="number" min="1" max="24" placeholder="시간 제한 없음">
       </div>
       <div class="booking-options" style="margin-top:10px">
         <label class="inline-check">
@@ -863,7 +871,7 @@
       <h2 id="memberLimitsTitle" tabindex="-1">추가기능</h2>
       <div class="muted"><strong id="memberLimitsUser"></strong>님의 예약권·취소권 설정</div>
       <div id="memberLimitsTime" class="muted" role="status"></div>
-      <div class="limit-grid">
+      <div class="limit-grid" oninput="updateTicketNotice()">
         <div class="limit-grid-heading">구분</div>
         {% for label in ['일', '주', '월'] %}
           <div class="limit-grid-heading">{{ label }} 한도(회)</div>
@@ -874,24 +882,22 @@
             <label>
               <span>{{ label }} 한도(회)</span>
               <input type="text" name="{{ action }}_{{ period }}_limit" inputmode="numeric" autocomplete="off"
-                     placeholder="무제한" aria-label="{{ title }} {{ label }} 한도(회)" aria-describedby="remaining_{{ action }}_{{ period }} memberLimitsError">
+                     placeholder="0" aria-label="{{ title }} {{ label }} 한도(회)" aria-describedby="remaining_{{ action }}_{{ period }} memberTicketNotice memberLimitsError">
               <small id="remaining_{{ action }}_{{ period }}"></small>
             </label>
           {% endfor %}
         {% endfor %}
       </div>
+      <div id="memberTicketNotice" class="ticket-missing" role="status"></div>
       <div id="memberLimitsError" role="alert" hidden></div>
       <div class="ticket-options">
-        <label class="inline-check"><input type="checkbox" name="refund_booking_on_cancel" aria-describedby="bookingRefundHint">예약권 돌려주기</label>
-        <label class="inline-check"><input type="checkbox" name="refund_cancellation" aria-describedby="cancellationRefundHint">취소권 돌려주기</label>
+        <label class="inline-check"><input type="checkbox" name="refund_booking_on_cancel">예약권 돌려주기 <span class="muted">취소 시 예약권 1회 복구</span></label>
+        <label class="inline-check"><input type="checkbox" name="refund_cancellation">취소권 돌려주기 <span class="muted">취소권 1회 이상 필요 · 즉시 복구</span></label>
       </div>
       <div class="limit-guide muted">
-        <p><strong>빈칸은 무제한, 0은 이용 불가</strong>입니다.</p>
-        <p>주 3회면 일반예약과 사전예약을 합쳐 3건까지입니다. 설정한 한도 중 하나라도 소진되면 해당 작업이 제한됩니다.</p>
-        <p id="bookingRefundHint">예약권 돌려주기를 켜면 취소 시 원래 신청일 기준으로 예약권 1회를 복구합니다.</p>
-        <p id="cancellationRefundHint">취소권 돌려주기를 켜면 사용한 1회를 즉시 복구합니다. 취소권이 1회 이상 남아 있어야 취소할 수 있습니다.</p>
-        <p>신청일과 취소일을 기준으로 한국 시간 매일 0시, 월요일 0시, 매월 1일 0시에 각각 초기화됩니다.</p>
-        <p>관리자가 대신 처리하면 횟수는 변하지 않습니다.</p>
+        <p>사용할 기간에만 횟수를 입력하세요. 모두 0이거나 빈칸이면 해당 이용권이 없습니다.</p>
+        <p><strong>일 0 · 주 3 · 월 0 → 주 3회</strong> (일반예약·사전예약 합산)</p>
+        <p>매일 · 매주 일요일 · 매월 1일 한국 시간 0시에 갱신되며 남은 횟수는 이월되지 않습니다.</p>
       </div>
       <div class="modal-actions">
         <button type="button" onclick="closeMemberLimits()">취소</button>
@@ -2517,7 +2523,7 @@ function memberReservationNeedsPassword() {
 function updateMemberReservationPolicyUI() {
   const user = memberReservationCurrentUser;
   if (!user) return;
-  const limit = user.booking_limit_hours ? `${user.booking_limit_hours}시간` : '자유';
+  const limit = user.booking_limit_hours ? `${user.booking_limit_hours}시간` : '시간 제한 없음';
   const additional = user.allow_additional_booking ? '추가예약 ON' : '추가예약 OFF';
   const reserved = memberReservedRemainingHours(user);
   document.getElementById('memberReservationPolicyText').innerHTML = `
@@ -2690,6 +2696,22 @@ function closeMemberEditor() {
   document.getElementById('memberEditModal').classList.remove('active');
 }
 
+function missingTickets(row) {
+  const missing = [];
+  for (const [kind, title] of [['booking', '예약권'], ['cancellation', '취소권']]) {
+    if (!['daily', 'weekly', 'monthly'].some(period => Number(row[kind+'_'+period+'_limit']) > 0)) {
+      missing.push(title);
+    }
+  }
+  return missing.length ? missing.join('·') + ' 없음' : '';
+}
+
+function updateTicketNotice() {
+  const inputs = document.getElementById('memberLimitsForm').querySelectorAll('.limit-grid input');
+  const values = Object.fromEntries(Array.from(inputs, input => [input.name, input.value]));
+  document.getElementById('memberTicketNotice').textContent = missingTickets(values);
+}
+
 let memberBalanceRequest = 0;
 async function showMemberBalance(id) {
   const request = ++memberBalanceRequest;
@@ -2723,6 +2745,7 @@ function openMemberLimits() {
     input.removeAttribute('aria-invalid');
   }
   for (const input of form.querySelectorAll('input[type="checkbox"]')) input.checked = !!row[input.name];
+  updateTicketNotice();
   document.getElementById('memberLimitsUser').textContent = row.name;
   document.getElementById('memberLimitsError').hidden = true;
   document.getElementById('memberLimitsSaved').hidden = true;
@@ -2778,6 +2801,7 @@ async function saveMemberLimits() {
     form.removeAttribute('aria-busy');
   }
   closeMemberLimits();
+  renderAuthorizedUsers();
   document.getElementById('memberLimitsSaved').hidden = false;
 }
 
@@ -2845,12 +2869,12 @@ function renderAuthorizedUsers() {
 
   document.getElementById('authorizedUsers').innerHTML = users.map(u=>`
     <tr>
-      <td data-label="이름"><strong>${escapeHtml(u.name)}</strong></td>
+      <td data-label="이름"><div><strong>${escapeHtml(u.name)}</strong><span class="ticket-missing">${missingTickets(u)}</span></div></td>
       <td data-label="전화 끝 4자리">${escapeHtml(u.phone_last4)}</td>
       <td data-label="카테고리">${u.category_name ? `<span class="category-pill">${escapeHtml(u.category_name)}</span>` : '<span class="muted">미지정</span>'}</td>
       <td data-label="예약시간 제한">${u.booking_blocked
         ? '<span class="badge" data-status="예약 불가">예약 불가</span>'
-        : u.booking_limit_hours ? `${u.booking_limit_hours}시간` : '<span class="member-limit-free">자유</span>'}</td>
+        : u.booking_limit_hours ? `${u.booking_limit_hours}시간` : '<span class="member-limit-free">시간 제한 없음</span>'}</td>
       <td data-label="관리" class="actions"><div class="mobile-actions">
         <button onclick="openMemberEditor(${u.id})">수정</button>
         <button class="primary" onclick="openMemberReservation(${u.id})">예약</button>

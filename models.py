@@ -124,7 +124,7 @@ class MemberPolicy(Base):
     booking_limit_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     allow_additional_booking: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     booking_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
-    # None은 무제한, 0은 해당 종류의 이용권을 사용할 수 없음.
+    # 권종별로 일·주·월 중 양수인 한도만 적용한다. 모두 None 또는 0이면 사용 불가.
     booking_daily_limit: Mapped[int | None] = mapped_column(Integer)
     booking_weekly_limit: Mapped[int | None] = mapped_column(Integer)
     booking_monthly_limit: Mapped[int | None] = mapped_column(Integer)
