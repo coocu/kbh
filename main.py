@@ -13,17 +13,17 @@ from dateutil.relativedelta import relativedelta
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint, delete, func, inspect, select, text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint, delete, func, inspect, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from auth_adapter import AuthNotConfigured, verify_license_key
 from db import Base, SessionLocal, engine
 from models import (
-    Academy, AdminCredential, AuthorizedUser, MemberCategory, MemberPolicy,
+    Academy, AdminCredential, AuthorizedUser, MemberCategory, MemberPolicy, MemberTicketUse,
     Reservation, Room, RoomSchedule, SubAdminCredential, UnavailableBlock,
 )
 from schemas import (
@@ -42,6 +42,7 @@ from schemas import (
     CancelRequest,
     MemberCategoryCreate,
     MemberCategoryUpdate,
+    MemberTicketSettings,
     PasswordChangeRequest,
     ReservationCreate,
     ReservationMoveRequest,
@@ -520,6 +521,17 @@ def category_dict(row: MemberCategory) -> dict:
     }
 
 
+TICKET_FIELDS = frozenset(MemberTicketSettings.model_fields)
+SUBADMIN_USER_FIELDS = TICKET_FIELDS | {"category_id", "allow_additional_booking", "booking_blocked"}
+
+
+def _ticket_settings(policy: MemberPolicy | None) -> dict:
+    return {
+        name: getattr(policy, name, field.default)
+        for name, field in MemberTicketSettings.model_fields.items()
+    }
+
+
 def authorized_user_dict(
     row: AuthorizedUser,
     policy: MemberPolicy | None = None,
@@ -534,6 +546,7 @@ def authorized_user_dict(
         "booking_limit_hours": policy.booking_limit_hours if policy else None,
         "allow_additional_booking": bool(policy.allow_additional_booking) if policy else False,
         "booking_blocked": bool(policy and policy.booking_blocked),
+        **_ticket_settings(policy),
         "created_at": row.created_at,
     }
 
@@ -813,6 +826,69 @@ def _member_reserved_hours_for_day(
 
 
 BOOKING_BLOCKED_MESSAGE = "현재 예약이 제한된 이용자입니다."
+TICKET_TIMEZONE = ZoneInfo("Asia/Seoul")
+
+
+def _begin_ticket_action(db: Session) -> None:
+    # PostgreSQL에서는 이용자 행을 잠근다. FOR UPDATE가 없는 로컬 SQLite도
+    # 마지막 한 장을 동시에 두 요청이 쓰지 못하도록 조회 전에 쓰기 잠금을 잡는다.
+    if db.get_bind().dialect.name == "sqlite" and not db.in_transaction():
+        db.execute(text("BEGIN IMMEDIATE"))
+
+
+def _ticket_balance(
+    db: Session, policy: MemberPolicy | None, kind: str, today: date
+) -> dict[str, int]:
+    """한국 날짜 기준으로 한도가 있는 기간만 조회한다. 표시와 실제 차감에 같은 기준을 쓴다."""
+    if policy is None:
+        return {}
+    starts = {
+        "daily": today,
+        "weekly": today - timedelta(days=today.weekday()),
+        "monthly": today.replace(day=1),
+    }
+    limits = {
+        period: limit for period in starts
+        if (limit := getattr(policy, f"{kind}_{period}_limit")) is not None
+    }
+    if not limits:
+        return {}
+
+    # 1건의 사용 내역을 일·주·월 모두에 반영한다. 자정에 별도 초기화 작업은 필요 없다.
+    counts = db.execute(
+        select(*(
+            func.count().filter(MemberTicketUse.used_on >= starts[p]).label(p) for p in limits
+        )).where(
+            MemberTicketUse.academy_id == policy.academy_id,
+            MemberTicketUse.user_id == policy.user_id,
+            MemberTicketUse.kind == kind,
+            MemberTicketUse.used_on.between(min(starts[p] for p in limits), today),
+        )
+    ).mappings().one()
+    return {period: max(0, limit - counts[period]) for period, limit in limits.items()}
+
+
+def _check_ticket(
+    db: Session, policy: MemberPolicy | None, kind: str, now: datetime
+) -> date | None:
+    """잠근 이용자의 한도를 확인한다. 차감 대상이면 이용일이 아닌 신청일을 반환한다."""
+    today = _aware_utc(now).astimezone(TICKET_TIMEZONE).date()
+    remaining = _ticket_balance(db, policy, kind, today)
+    for period, count in remaining.items():
+        if count == 0:
+            label = "예약권" if kind == "booking" else "취소권"
+            when = {"daily": "오늘", "weekly": "이번 주", "monthly": "이번 달"}[period]
+            raise HTTPException(status_code=409, detail=f"{when} 사용 가능한 {label}이 없습니다.")
+    return today if remaining else None
+
+
+def _record_ticket(
+    db: Session, user: AuthorizedUser, reservation_id: str, kind: str, used_on: date
+) -> None:
+    db.add(MemberTicketUse(
+        academy_id=user.academy_id, user_id=user.id, reservation_id=reservation_id,
+        kind=kind, used_on=used_on,
+    ))
 
 
 class BookingLimitExceeded(HTTPException):
@@ -971,16 +1047,20 @@ def _ensure_academy_location_columns() -> None:
             connection.execute(text(statement))
 
 
-def _ensure_member_booking_blocked_column() -> None:
-    # create_all은 기존 테이블에 컬럼을 추가하지 않는다. 기존 이용자는 모두 예약 가능하다.
+def _ensure_member_policy_columns() -> None:
+    # create_all은 기존 테이블에 컬럼을 추가하지 않는다. 기존 이용자는 횟수 제한 없이 시작한다.
+    flag = "BOOLEAN NOT NULL DEFAULT FALSE"
+    columns = {"booking_blocked": flag}
+    for name, field in MemberTicketSettings.model_fields.items():
+        columns[name] = "INTEGER" if field.default is None else flag
     with engine.begin() as connection:
-        if any(col["name"] == "booking_blocked" for col in inspect(connection).get_columns("academy_member_policies")):
-            return
+        existing = {col["name"] for col in inspect(connection).get_columns("academy_member_policies")}
         guard = "IF NOT EXISTS " if connection.dialect.name == "postgresql" else ""
-        connection.execute(text(
-            "ALTER TABLE academy_member_policies "
-            f"ADD COLUMN {guard}booking_blocked BOOLEAN NOT NULL DEFAULT FALSE"
-        ))
+        for name, definition in columns.items():
+            if name not in existing:
+                connection.execute(text(
+                    f"ALTER TABLE academy_member_policies ADD COLUMN {guard}{name} {definition}"
+                ))
 
 
 def _ensure_room_schedule_columns() -> None:
@@ -1310,7 +1390,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _seed_notice_settings_from_existing_files()
     _ensure_academy_location_columns()
-    _ensure_member_booking_blocked_column()
+    _ensure_member_policy_columns()
     _ensure_room_schedule_columns()
     _migrate_legacy_single_academy()
 
@@ -1544,6 +1624,7 @@ def delete_academy(payload: AcademyDeleteRequest, db: Session = Depends(get_db))
     db.execute(delete(UnavailableBlock).where(UnavailableBlock.academy_id == academy.id))
     db.execute(delete(manual_practice_journals_table).where(manual_practice_journals_table.c.academy_id == academy.id))
     db.execute(delete(practice_journals_table).where(practice_journals_table.c.academy_id == academy.id))
+    db.execute(delete(MemberTicketUse).where(MemberTicketUse.academy_id == academy.id))
     db.execute(delete(Reservation).where(Reservation.academy_id == academy.id))
     db.execute(delete(MemberPolicy).where(MemberPolicy.academy_id == academy.id))
     db.execute(delete(MemberCategory).where(MemberCategory.academy_id == academy.id))
@@ -1864,7 +1945,10 @@ def create_reservation(
         raise HTTPException(status_code=409, detail="예약은 현재 시점부터 최대 3개월까지만 가능합니다.")
 
     try:
+        _begin_ticket_action(db)
         user = _find_logged_in_user_for_update(db, auth)
+        policy = _require_booking_allowed(db, user)
+        used_on = _check_ticket(db, policy, "booking", now_utc())
         _enforce_member_booking_policy(db, user, start, end)
 
         room = db.scalar(
@@ -1921,6 +2005,9 @@ def create_reservation(
             end_at=end,
         )
         db.add(reservation)
+        if used_on is not None:
+            db.flush()
+            _record_ticket(db, user, reservation.id, "booking", used_on)
         db.commit()
         db.refresh(reservation)
         return public_reservation(reservation)
@@ -2225,22 +2312,39 @@ def cancel_my_reservation(
     if not reason:
         raise HTTPException(status_code=422, detail="취소 사유를 입력해 주세요.")
 
+    _begin_ticket_action(db)
     row = db.scalar(
         select(Reservation).where(
             Reservation.id == reservation_id,
             Reservation.academy_id == academy_id,
             Reservation.nickname == auth.get("name"),
             Reservation.phone_last4 == auth.get("phone_last4"),
-        )
+        ).with_for_update()
     )
     if row is None:
         raise HTTPException(status_code=404, detail="본인 예약을 찾을 수 없습니다.")
     if row.cancelled_at is not None:
         raise HTTPException(status_code=409, detail="이미 취소된 예약입니다.")
-    if _aware_utc(row.start_at) <= now_utc():
+    user = _find_logged_in_user_for_update(db, auth)
+    current = now_utc()
+    if _aware_utc(row.start_at) <= current:
         raise HTTPException(status_code=409, detail="이미 시작된 예약은 직접 취소할 수 없습니다. 관리자에게 문의해 주세요.")
 
-    row.cancelled_at = now_utc()
+    policy = _get_member_policy(db, user)
+    used_on = _check_ticket(db, policy, "cancellation", current)
+    # 즉시 반환을 선택해도 잔여 취소권 검사는 그대로 하고, 순차감만 생략한다.
+    if used_on is not None and not policy.refund_cancellation:
+        _record_ticket(db, user, row.id, "cancellation", used_on)
+    if policy and policy.refund_booking_on_cancel:
+        # 직접 사용한 원래 1건만 복구한다. 대리예약이나 지난 기간의 예약으로
+        # 오늘 사용할 수 있는 횟수가 한도 이상으로 늘어나지 않는다.
+        db.execute(delete(MemberTicketUse).where(
+            MemberTicketUse.academy_id == academy_id,
+            MemberTicketUse.user_id == user.id,
+            MemberTicketUse.reservation_id == row.id,
+            MemberTicketUse.kind == "booking",
+        ))
+    row.cancelled_at = current
     row.cancel_reason = reason
     db.commit()
     db.refresh(row)
@@ -2969,6 +3073,23 @@ def admin_list_users(request: Request, db: Session = Depends(get_db)):
     ]
 
 
+@app.get("/api/admin/users/{user_id}/ticket-balance")
+def admin_ticket_balance(user_id: int, request: Request, db: Session = Depends(get_db)):
+    academy_id = _admin_academy_id(request)
+    user = db.scalar(select(AuthorizedUser).where(
+        AuthorizedUser.id == user_id, AuthorizedUser.academy_id == academy_id,
+    ))
+    if user is None:
+        raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
+    policy = _get_member_policy(db, user)
+    local_now = now_utc().astimezone(TICKET_TIMEZONE)
+    return {
+        "as_of_kst": local_now.strftime("%Y.%m.%d %H:%M"),
+        "booking": _ticket_balance(db, policy, "booking", local_now.date()),
+        "cancellation": _ticket_balance(db, policy, "cancellation", local_now.date()),
+    }
+
+
 @app.post("/api/admin/users", status_code=201)
 def admin_create_user(payload: AuthorizedUserCreate, request: Request, db: Session = Depends(get_db)):
     academy_id = _admin_academy_id(request)
@@ -2988,6 +3109,7 @@ def admin_create_user(payload: AuthorizedUserCreate, request: Request, db: Sessi
             booking_limit_hours=payload.booking_limit_hours,
             allow_additional_booking=payload.allow_additional_booking,
             booking_blocked=payload.booking_blocked,
+            **payload.model_dump(include=TICKET_FIELDS),
         )
         db.add(policy)
         db.commit()
@@ -3009,8 +3131,8 @@ def admin_update_user(
     academy_id = _admin_academy_id(request)
     auth = require_admin(request)
     fields = payload.model_fields_set
-    if auth.get("role") == "subadmin" and (not fields or fields - {"category_id"}):
-        raise HTTPException(status_code=403, detail="서브관리자는 이용자 카테고리만 수정할 수 있습니다.")
+    if auth.get("role") == "subadmin" and (not fields or fields - SUBADMIN_USER_FIELDS):
+        raise HTTPException(status_code=403, detail="서브관리자는 카테고리, 추가예약, 예약 불가 및 이용권 설정만 수정할 수 있습니다.")
 
     row = db.scalar(
         select(AuthorizedUser).where(
@@ -3040,6 +3162,8 @@ def admin_update_user(
         policy.allow_additional_booking = payload.allow_additional_booking
     if "booking_blocked" in fields and payload.booking_blocked is not None:
         policy.booking_blocked = payload.booking_blocked
+    for name in fields & TICKET_FIELDS:
+        setattr(policy, name, getattr(payload, name))
     policy.updated_at = now_utc()
 
     try:
@@ -3063,6 +3187,7 @@ def admin_delete_user(user_id: int, request: Request, db: Session = Depends(get_
     )
     if row is None:
         raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
+    db.execute(delete(MemberTicketUse).where(MemberTicketUse.user_id == row.id))
     db.execute(delete(MemberPolicy).where(MemberPolicy.user_id == row.id))
     db.delete(row)
     db.commit()
@@ -3469,6 +3594,9 @@ def _validate_operational_backup(payload: dict) -> dict:
     categories = _require_backup_list(data, "member_categories")
     users = _require_backup_list(data, "authorized_users")
     policies = _require_backup_list(data, "member_policies")
+    ticket_uses = data.setdefault("member_ticket_uses", [])
+    if not isinstance(ticket_uses, list):
+        raise HTTPException(status_code=422, detail="백업 파일의 이용권 사용 내역이 올바르지 않습니다.")
     rooms = _require_backup_list(data, "rooms")
     schedules = _require_backup_list(data, "room_schedules")
     reservations = _require_backup_list(data, "reservations")
@@ -3519,7 +3647,29 @@ def _validate_operational_backup(payload: dict) -> dict:
             raise HTTPException(status_code=422, detail="백업 파일의 예약시간 제한값이 올바르지 않습니다.")
         if not isinstance(row.get("booking_blocked", False), bool):
             raise HTTPException(status_code=422, detail="백업 파일의 예약 불가 설정이 올바르지 않습니다.")
+        try:
+            MemberTicketSettings.model_validate(row)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail="백업 파일의 예약권 또는 취소권 설정이 올바르지 않습니다.") from exc
         _backup_datetime(row.get("updated_at"), "이용자 정책 수정일")
+
+    ticket_keys = set()
+    for entry in ticket_uses:
+        if not isinstance(entry, dict) or str(entry.get("user_source_id")) not in user_ids:
+            raise HTTPException(status_code=422, detail="백업 파일의 이용권 소유자가 올바르지 않습니다.")
+        kind = entry.get("kind")
+        if kind not in ("booking", "cancellation"):
+            raise HTTPException(status_code=422, detail="백업 파일의 이용권 종류가 올바르지 않습니다.")
+        try:
+            date.fromisoformat(entry.get("used_on"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="백업 파일의 이용권 사용일이 올바르지 않습니다.") from exc
+        source_id = entry.get("reservation_source_id")
+        if source_id is not None:
+            key = (str(source_id), kind)
+            if str(source_id) not in reservation_ids or key in ticket_keys:
+                raise HTTPException(status_code=422, detail="백업 파일의 이용권과 예약 연결 정보가 올바르지 않습니다.")
+            ticket_keys.add(key)
 
     for row in rooms:
         if not str(row.get("name", "")).strip():
@@ -3595,6 +3745,7 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
     categories = _sorted_member_categories(db, academy_id)
     users = db.scalars(select(AuthorizedUser).where(AuthorizedUser.academy_id == academy_id).order_by(AuthorizedUser.id.asc())).all()
     policies = db.scalars(select(MemberPolicy).where(MemberPolicy.academy_id == academy_id).order_by(MemberPolicy.user_id.asc())).all()
+    ticket_uses = db.scalars(select(MemberTicketUse).where(MemberTicketUse.academy_id == academy_id)).all()
     rooms = _sorted_rooms(db, academy_id, include_deleted=True)
     schedules = db.scalars(select(RoomSchedule).where(RoomSchedule.academy_id == academy_id).order_by(RoomSchedule.room_id.asc())).all()
     reservations = db.scalars(select(Reservation).where(Reservation.academy_id == academy_id).order_by(Reservation.created_at.asc())).all()
@@ -3627,9 +3778,19 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
                     "booking_limit_hours": row.booking_limit_hours,
                     "allow_additional_booking": bool(row.allow_additional_booking),
                     "booking_blocked": bool(row.booking_blocked),
+                    **_ticket_settings(row),
                     "updated_at": _backup_iso(row.updated_at),
                 }
                 for row in policies
+            ],
+            "member_ticket_uses": [
+                {
+                    "user_source_id": entry.user_id,
+                    "reservation_source_id": entry.reservation_id,
+                    "kind": entry.kind,
+                    "used_on": entry.used_on.isoformat(),
+                }
+                for entry in ticket_uses
             ],
             "rooms": [
                 {
@@ -3772,6 +3933,7 @@ async def admin_restore_backup(
         db.execute(delete(manual_practice_journals_table).where(manual_practice_journals_table.c.academy_id == academy_id))
         db.execute(delete(practice_journals_table).where(practice_journals_table.c.academy_id == academy_id))
         db.execute(delete(UnavailableBlock).where(UnavailableBlock.academy_id == academy_id))
+        db.execute(delete(MemberTicketUse).where(MemberTicketUse.academy_id == academy_id))
         db.execute(delete(Reservation).where(Reservation.academy_id == academy_id))
         db.execute(delete(MemberPolicy).where(MemberPolicy.academy_id == academy_id))
         db.execute(delete(member_category_orders_table).where(member_category_orders_table.c.academy_id == academy_id))
@@ -3821,6 +3983,7 @@ async def admin_restore_backup(
                 booking_limit_hours=source.get("booking_limit_hours"),
                 allow_additional_booking=bool(source.get("allow_additional_booking", False)),
                 booking_blocked=source.get("booking_blocked", False),
+                **MemberTicketSettings.model_validate(source).model_dump(),
                 updated_at=_backup_datetime(source["updated_at"], "이용자 정책 수정일"),
             ))
 
@@ -3889,6 +4052,15 @@ async def admin_restore_backup(
             ))
 
         db.flush()
+        for entry in data["member_ticket_uses"]:
+            source_id = entry.get("reservation_source_id")
+            db.add(MemberTicketUse(
+                academy_id=academy_id,
+                user_id=user_map[str(entry["user_source_id"])],
+                reservation_id=reservation_map[str(source_id)] if source_id is not None else None,
+                kind=entry["kind"],
+                used_on=date.fromisoformat(entry["used_on"]),
+            ))
         now = now_utc()
         for source in data["practice_journals"]:
             user_source_id = source.get("user_source_id")
@@ -4256,7 +4428,7 @@ def admin_cancel_reservation(
         select(Reservation).where(
             Reservation.id == reservation_id,
             Reservation.academy_id == academy_id,
-        )
+        ).with_for_update()
     )
     if row is None:
         raise HTTPException(status_code=404, detail="예약을 찾을 수 없습니다.")
@@ -4288,6 +4460,7 @@ def admin_delete_cancelled_reservation(
     if row.cancelled_at is None and not _is_early_ended(row):
         raise HTTPException(status_code=409, detail="취소 또는 이용중 종료 기록만 삭제할 수 있습니다.")
 
+    db.execute(update(MemberTicketUse).where(MemberTicketUse.reservation_id == row.id).values(reservation_id=None))
     db.execute(
         delete(practice_journals_table).where(practice_journals_table.c.reservation_id == row.id)
     )

@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, false
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -124,7 +124,32 @@ class MemberPolicy(Base):
     booking_limit_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     allow_additional_booking: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     booking_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # None은 무제한, 0은 해당 종류의 이용권을 사용할 수 없음.
+    booking_daily_limit: Mapped[int | None] = mapped_column(Integer)
+    booking_weekly_limit: Mapped[int | None] = mapped_column(Integer)
+    booking_monthly_limit: Mapped[int | None] = mapped_column(Integer)
+    cancellation_daily_limit: Mapped[int | None] = mapped_column(Integer)
+    cancellation_weekly_limit: Mapped[int | None] = mapped_column(Integer)
+    cancellation_monthly_limit: Mapped[int | None] = mapped_column(Integer)
+    refund_booking_on_cancel: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    refund_cancellation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class MemberTicketUse(Base):
+    """이용자가 직접 사용한 횟수. 관리자가 취소 내역을 지워도 사용 횟수는 보존한다."""
+    __tablename__ = "academy_member_ticket_uses"
+    __table_args__ = (
+        Index("ix_ticket_user_kind_day", "academy_id", "user_id", "kind", "used_on"),
+        UniqueConstraint("reservation_id", "kind", name="uq_ticket_reservation_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    academy_id: Mapped[int] = mapped_column(ForeignKey("academies.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("academy_authorized_users.id", ondelete="CASCADE"))
+    reservation_id: Mapped[str | None] = mapped_column(ForeignKey("academy_reservations.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(20))
+    used_on: Mapped[date] = mapped_column(Date)
 
 
 class RoomSchedule(Base):

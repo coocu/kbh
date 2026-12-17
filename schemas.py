@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 
 def validate_last4_value(value: str) -> str:
@@ -68,7 +69,21 @@ class AcademyStatusRequest(BaseModel):
     is_active: bool
 
 
-class AuthorizedUserCreate(BaseModel):
+TicketCount = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
+
+
+class MemberTicketSettings(BaseModel):
+    booking_daily_limit: TicketCount | None = None
+    booking_weekly_limit: TicketCount | None = None
+    booking_monthly_limit: TicketCount | None = None
+    cancellation_daily_limit: TicketCount | None = None
+    cancellation_weekly_limit: TicketCount | None = None
+    cancellation_monthly_limit: TicketCount | None = None
+    refund_booking_on_cancel: StrictBool = False
+    refund_cancellation: StrictBool = False
+
+
+class AuthorizedUserCreate(MemberTicketSettings):
     name: str = Field(min_length=1, max_length=40)
     phone_last4: str
     category_id: int | None = None
@@ -82,7 +97,7 @@ class AuthorizedUserCreate(BaseModel):
         return validate_last4_value(value)
 
 
-class AuthorizedUserUpdate(BaseModel):
+class AuthorizedUserUpdate(MemberTicketSettings):
     name: str | None = Field(default=None, min_length=1, max_length=40)
     phone_last4: str | None = None
     category_id: int | None = None
