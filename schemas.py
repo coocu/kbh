@@ -74,6 +74,7 @@ class AuthorizedUserCreate(BaseModel):
     category_id: int | None = None
     booking_limit_hours: int | None = Field(default=None, ge=1, le=24)
     allow_additional_booking: bool = False
+    booking_blocked: bool = False
 
     @field_validator("phone_last4")
     @classmethod
@@ -87,6 +88,7 @@ class AuthorizedUserUpdate(BaseModel):
     category_id: int | None = None
     booking_limit_hours: int | None = Field(default=None, ge=1, le=24)
     allow_additional_booking: bool | None = None
+    booking_blocked: bool | None = None
 
     @field_validator("phone_last4")
     @classmethod

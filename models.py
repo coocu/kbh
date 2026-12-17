@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -123,6 +123,7 @@ class MemberPolicy(Base):
     )
     booking_limit_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     allow_additional_booking: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    booking_blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 

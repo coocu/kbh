@@ -354,16 +354,17 @@ def _practice_duration_hours(start_at: datetime, end_at: datetime) -> float:
     return max(0.0, seconds / 3600.0)
 
 
-def _current_member(db: Session, academy_id: int, name: str | None, phone_last4: str | None) -> AuthorizedUser | None:
+def _current_member(
+    db: Session, academy_id: int, name: str | None, phone_last4: str | None, *, for_update: bool = False
+) -> AuthorizedUser | None:
     if not name or not phone_last4:
         return None
-    return db.scalar(
-        select(AuthorizedUser).where(
-            AuthorizedUser.academy_id == academy_id,
-            AuthorizedUser.name == name,
-            AuthorizedUser.phone_last4 == phone_last4,
-        )
+    stmt = select(AuthorizedUser).where(
+        AuthorizedUser.academy_id == academy_id,
+        AuthorizedUser.name == name,
+        AuthorizedUser.phone_last4 == phone_last4,
     )
+    return db.scalar(stmt.with_for_update() if for_update else stmt)
 
 
 def _practice_journal_for_reservation(db: Session, reservation_id: str):
@@ -532,6 +533,7 @@ def authorized_user_dict(
         "category_name": category.name if category else None,
         "booking_limit_hours": policy.booking_limit_hours if policy else None,
         "allow_additional_booking": bool(policy.allow_additional_booking) if policy else False,
+        "booking_blocked": bool(policy and policy.booking_blocked),
         "created_at": row.created_at,
     }
 
@@ -810,6 +812,33 @@ def _member_reserved_hours_for_day(
     return total_seconds / 3600.0
 
 
+BOOKING_BLOCKED_MESSAGE = "예약불가능한 학생입니다"
+
+
+class BookingLimitExceeded(HTTPException):
+    """관리자가 비밀번호로 일회성 승인을 할 수 있는 시간 초과만 구분한다."""
+
+
+def _app_booking_blocked(db: Session, auth: dict) -> bool:
+    # 로그인 이후 바뀐 상태도 반영하며 다른 학원의 동명이인과 구분한다.
+    return bool(db.scalar(
+        select(MemberPolicy.booking_blocked)
+        .join(AuthorizedUser, AuthorizedUser.id == MemberPolicy.user_id)
+        .where(
+            AuthorizedUser.academy_id == auth["academy_id"],
+            AuthorizedUser.name == auth.get("name"),
+            AuthorizedUser.phone_last4 == auth.get("phone_last4"),
+        )
+    ))
+
+
+def _require_booking_allowed(db: Session, user: AuthorizedUser) -> MemberPolicy | None:
+    policy = _get_member_policy(db, user)
+    if policy and policy.booking_blocked:
+        raise HTTPException(status_code=409, detail=BOOKING_BLOCKED_MESSAGE)
+    return policy
+
+
 def _enforce_member_booking_policy(
     db: Session,
     user: AuthorizedUser,
@@ -817,14 +846,14 @@ def _enforce_member_booking_policy(
     end_at: datetime,
     exclude_reservation_id: str | None = None,
 ) -> None:
-    policy = _get_member_policy(db, user, create=False)
+    policy = _require_booking_allowed(db, user)
     if policy is None or policy.booking_limit_hours is None:
         return
 
     limit = float(policy.booking_limit_hours)
     duration = (_aware_utc(end_at) - _aware_utc(start_at)).total_seconds() / 3600.0
     if duration > limit + 1e-9:
-        raise HTTPException(
+        raise BookingLimitExceeded(
             status_code=409,
             detail=f"회원 예약시간 제한은 1회 최대 {policy.booking_limit_hours}시간입니다.",
         )
@@ -842,25 +871,19 @@ def _enforce_member_booking_policy(
     if reserved + duration > limit + 1e-9:
         available = max(0.0, limit - reserved)
         if available <= 1e-9:
-            raise HTTPException(
+            raise BookingLimitExceeded(
                 status_code=409,
                 detail=f"선택한 날짜의 예약 가능한 {policy.booking_limit_hours}시간을 모두 사용했습니다.",
             )
-        raise HTTPException(
+        raise BookingLimitExceeded(
             status_code=409,
             detail=f"선택한 날짜에 추가로 예약 가능한 시간은 최대 {available:g}시간입니다.",
         )
 
 
 def _find_logged_in_user_for_update(db: Session, auth: dict) -> AuthorizedUser:
-    row = db.scalar(
-        select(AuthorizedUser)
-        .where(
-            AuthorizedUser.academy_id == auth["academy_id"],
-            AuthorizedUser.name == auth.get("name"),
-            AuthorizedUser.phone_last4 == auth.get("phone_last4"),
-        )
-        .with_for_update()
+    row = _current_member(
+        db, auth["academy_id"], auth.get("name"), auth.get("phone_last4"), for_update=True
     )
     if row is None:
         raise HTTPException(status_code=401, detail="등록된 회원 정보를 다시 확인해 주세요.")
@@ -946,6 +969,18 @@ def _ensure_academy_location_columns() -> None:
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
+
+
+def _ensure_member_booking_blocked_column() -> None:
+    # create_all은 기존 테이블에 컬럼을 추가하지 않는다. 기존 회원은 모두 예약 가능하다.
+    with engine.begin() as connection:
+        if any(col["name"] == "booking_blocked" for col in inspect(connection).get_columns("academy_member_policies")):
+            return
+        guard = "IF NOT EXISTS " if connection.dialect.name == "postgresql" else ""
+        connection.execute(text(
+            "ALTER TABLE academy_member_policies "
+            f"ADD COLUMN {guard}booking_blocked BOOLEAN NOT NULL DEFAULT FALSE"
+        ))
 
 
 def _ensure_room_schedule_columns() -> None:
@@ -1275,6 +1310,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _seed_notice_settings_from_existing_files()
     _ensure_academy_location_columns()
+    _ensure_member_booking_blocked_column()
     _ensure_room_schedule_columns()
     _migrate_legacy_single_academy()
 
@@ -1561,6 +1597,7 @@ def user_app_login(payload: UserLoginRequest, db: Session = Depends(get_db)):
         "category_name": category.name if category else None,
         "booking_limit_hours": policy.booking_limit_hours if policy else None,
         "allow_additional_booking": bool(policy.allow_additional_booking) if policy else False,
+        "booking_blocked": bool(policy and policy.booking_blocked),
     }
 
 
@@ -1648,6 +1685,7 @@ def bootstrap(request: Request, db: Session = Depends(get_db)):
         "category_name": category.name if category else None,
         "booking_limit_hours": policy.booking_limit_hours if policy else None,
         "allow_additional_booking": bool(policy.allow_additional_booking) if policy else False,
+        "booking_blocked": bool(policy and policy.booking_blocked),
         "rooms": [room_dict(r, schedules.get(r.id)) for r in rooms],
     }
 
@@ -1762,6 +1800,22 @@ def list_public_blocks(
     if room_id is not None:
         room_stmt = room_stmt.where(Room.id == room_id)
     room_rows = db.scalars(room_stmt).all()
+    # 기존 앱의 시간 선택 화면에도 이 회원에게만 예약 불가 구간을 내려준다.
+    if _app_booking_blocked(db, auth) and synthetic_to > synthetic_from:
+        # 양쪽 앱의 3개월 조회는 마지막 선택 가능일의 00:00에 끝난다.
+        blocked_until = synthetic_to
+        if synthetic_to == synthetic_from.astimezone(BOOKING_TIMEZONE) + relativedelta(months=3):
+            blocked_until += timedelta(days=1)
+        result.extend({
+            "id": f"member-blocked-{room.id}",
+            "room_id": room.id,
+            "start_at": synthetic_from.astimezone(timezone.utc),
+            "end_at": blocked_until.astimezone(timezone.utc),
+            "reason": BOOKING_BLOCKED_MESSAGE,
+            "system_generated": True,
+        } for room in room_rows)
+        result.sort(key=lambda item: _aware_utc(item["start_at"]))
+        return result
     schedule_map = {
         row.room_id: row
         for row in db.scalars(
@@ -1886,6 +1940,7 @@ def list_my_reservations(
 ):
     auth = require_app_token(request)
     academy_id = auth["academy_id"]
+    booking_blocked = _app_booking_blocked(db, auth)
     stmt = select(Reservation).where(
         Reservation.academy_id == academy_id,
         Reservation.nickname == auth.get("name"),
@@ -1905,7 +1960,8 @@ def list_my_reservations(
         item["room_name"] = room_names.get(row.room_id)
         current = now_utc()
         item["can_move"] = (
-            row.cancelled_at is None
+            not booking_blocked
+            and row.cancelled_at is None
             and _aware_utc(row.end_at) > current
         )
         result.append(item)
@@ -2058,6 +2114,7 @@ def move_my_reservation(
         if reservation.cancelled_at is not None:
             raise HTTPException(status_code=409, detail="취소된 예약은 이동할 수 없습니다.")
 
+        _require_booking_allowed(db, _find_logged_in_user_for_update(db, auth))
         current = now_utc()
         reservation_start = _aware_utc(reservation.start_at)
         reservation_end = _aware_utc(reservation.end_at)
@@ -2419,6 +2476,7 @@ def admin_page(request: Request, db: Session = Depends(get_db)):
             "academy_id": academy.id,
             "admin_role": auth.get("role", "admin"),
             "login_notice": request.query_params.get("login") == "1",
+            "booking_blocked_message": BOOKING_BLOCKED_MESSAGE,
         },
     )
 
@@ -2929,6 +2987,7 @@ def admin_create_user(payload: AuthorizedUserCreate, request: Request, db: Sessi
             category_id=category.id if category else None,
             booking_limit_hours=payload.booking_limit_hours,
             allow_additional_booking=payload.allow_additional_booking,
+            booking_blocked=payload.booking_blocked,
         )
         db.add(policy)
         db.commit()
@@ -2957,7 +3016,7 @@ def admin_update_user(
         select(AuthorizedUser).where(
             AuthorizedUser.id == user_id,
             AuthorizedUser.academy_id == academy_id,
-        )
+        ).with_for_update()
     )
     if row is None:
         raise HTTPException(status_code=404, detail="등록 사용자를 찾을 수 없습니다.")
@@ -2979,6 +3038,8 @@ def admin_update_user(
         policy.booking_limit_hours = payload.booking_limit_hours
     if "allow_additional_booking" in fields and payload.allow_additional_booking is not None:
         policy.allow_additional_booking = payload.allow_additional_booking
+    if "booking_blocked" in fields and payload.booking_blocked is not None:
+        policy.booking_blocked = payload.booking_blocked
     policy.updated_at = now_utc()
 
     try:
@@ -3043,7 +3104,7 @@ def admin_create_member_reservation(
         policy_error = None
         try:
             _enforce_member_booking_policy(db, user, start, end)
-        except HTTPException as exc:
+        except BookingLimitExceeded as exc:
             policy_error = exc
 
         if policy_error is not None:
@@ -3456,6 +3517,8 @@ def _validate_operational_backup(payload: dict) -> dict:
         limit = row.get("booking_limit_hours")
         if limit is not None and (not isinstance(limit, int) or limit < 1 or limit > 24):
             raise HTTPException(status_code=422, detail="백업 파일의 예약시간 제한값이 올바르지 않습니다.")
+        if not isinstance(row.get("booking_blocked", False), bool):
+            raise HTTPException(status_code=422, detail="백업 파일의 예약 불가 설정이 올바르지 않습니다.")
         _backup_datetime(row.get("updated_at"), "회원 정책 수정일")
 
     for row in rooms:
@@ -3563,6 +3626,7 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
                     "category_source_id": row.category_id,
                     "booking_limit_hours": row.booking_limit_hours,
                     "allow_additional_booking": bool(row.allow_additional_booking),
+                    "booking_blocked": bool(row.booking_blocked),
                     "updated_at": _backup_iso(row.updated_at),
                 }
                 for row in policies
@@ -3756,6 +3820,7 @@ async def admin_restore_backup(
                 category_id=category_map.get(str(category_source_id)) if category_source_id is not None else None,
                 booking_limit_hours=source.get("booking_limit_hours"),
                 allow_additional_booking=bool(source.get("allow_additional_booking", False)),
+                booking_blocked=source.get("booking_blocked", False),
                 updated_at=_backup_datetime(source["updated_at"], "회원 정책 수정일"),
             ))
 
@@ -4114,6 +4179,10 @@ def admin_update_reservation(
             raise HTTPException(status_code=409, detail="취소된 예약은 수정할 수 없습니다.")
         if _aware_utc(row.end_at) <= now_utc():
             raise HTTPException(status_code=409, detail="이미 종료된 예약은 수정할 수 없습니다.")
+
+        member = _current_member(db, academy_id, row.nickname, row.phone_last4, for_update=True)
+        if member is not None:
+            _require_booking_allowed(db, member)
 
         room_id = payload.room_id if payload.room_id is not None else row.room_id
         start = normalize_utc(payload.start_at) if payload.start_at is not None else _aware_utc(row.start_at)

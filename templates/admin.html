@@ -64,7 +64,7 @@
     }
     .badge[data-status] { white-space:nowrap; }
     .category-pill, .badge[data-status="사용중"] { background:var(--green-bg); color:var(--green); }
-    .badge[data-status="취소됨"] { background:var(--red-bg); color:var(--red); }
+    .badge[data-status="취소됨"], .badge[data-status="예약 불가"] { background:var(--red-bg); color:var(--red); }
     .badge[data-status="사용종료"] { background:var(--gray-bg); color:var(--muted); }
     .badge[data-status="이용중 종료"] { background:var(--amber-bg); color:var(--amber); }
     .member-limit-free { color:var(--muted); }
@@ -103,7 +103,17 @@
     .field label { display:block; flex:1; margin-bottom:5px; }
     .field input, .field select { display:block; flex:none; width:100%; }
     .inline-check { display:flex; gap:7px; align-items:center; min-height:var(--control-height); }
-    .policy-grid > .inline-check { align-self:end; }
+    .booking-options { display:flex; align-items:center; flex-wrap:wrap; gap:0 16px; }
+    .booking-options .inline-check { white-space:nowrap; cursor:pointer; }
+    .booking-options .booking-block { color:var(--red); font-weight:700; accent-color:var(--red); }
+    .booking-options input:disabled + span { color:var(--muted); }
+    .booking-options + .booking-block-note { color:var(--red); margin:4px 0; font-size:14px; }
+    #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)) max-content; }
+    @media (max-width:960px) {
+      #tab-members .policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+      #tab-members .booking-options { grid-column:1 / -1; }
+    }
+    .policy-grid .booking-block-note { grid-column:1 / -1; }
     .weekday-checks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .weekday-check { display:flex; flex-direction:column; align-items:center; gap:7px; font-weight:700; }
     .weekday-check input { width:20px; height:20px; min-height:20px; margin:0; padding:0; }
@@ -366,8 +376,7 @@
       .card { padding:14px; }
       h2 { font-size:18px; }
       .member-card-head > button { flex:none; padding:8px 10px; font-size:14px; }
-      .policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 8px; }
-      #tab-members .inline-check { grid-column:1 / -1; }
+      .policy-grid, #tab-members .policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 8px; }
       .hour-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
       .hour-button { padding:8px 2px; }
 
@@ -596,10 +605,17 @@
           <label class="muted">예약시간 제한</label>
           <input id="userBookingLimit" type="number" min="1" max="24" placeholder="미지정 = 자유">
         </div>
-        <label class="inline-check">
-          <input id="userAllowAdditional" type="checkbox">
-          추가예약 가능
-        </label>
+        <div class="booking-options">
+          <label class="inline-check">
+            <input id="userAllowAdditional" type="checkbox">
+            <span>추가예약 가능</span>
+          </label>
+          <label class="inline-check booking-block">
+            <input id="userBookingBlocked" type="checkbox" onchange="syncBookingBlock('user')">
+            예약 불가
+          </label>
+        </div>
+        <div id="userBookingBlockNote" class="booking-block-note" role="status" hidden>예약 불가를 해제할 때까지 원생과 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
       </div>
       <div class="row" style="justify-content:flex-end">
         <button class="primary" onclick="createAuthorizedUser()">회원 등록</button>
@@ -778,10 +794,17 @@
         <label class="muted">예약시간 제한</label>
         <input id="editUserBookingLimit" type="number" min="1" max="24" placeholder="미지정 = 자유">
       </div>
-      <label class="inline-check main-admin-only" style="margin-top:10px">
-        <input id="editUserAllowAdditional" type="checkbox">
-        추가예약 가능
-      </label>
+      <div class="booking-options main-admin-only" style="margin-top:10px">
+        <label class="inline-check">
+          <input id="editUserAllowAdditional" type="checkbox">
+          <span>추가예약 가능</span>
+        </label>
+        <label class="inline-check booking-block">
+          <input id="editUserBookingBlocked" type="checkbox" onchange="syncBookingBlock('editUser')">
+          예약 불가
+        </label>
+      </div>
+      <div id="editUserBookingBlockNote" class="booking-block-note main-admin-only" role="status" hidden>기존 예약은 유지됩니다. 차단 중에는 원생과 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
       <div class="modal-actions">
         <button type="button" onclick="closeMemberEditor()">취소</button>
         <button type="button" class="primary" onclick="saveMemberEdit()">수정 저장</button>
@@ -1147,6 +1170,7 @@ let practiceSelectedUserId = null;
 let practiceSelectedData = null;
 let practicePendingRows = [];
 const adminRole = {{ admin_role|tojson }};
+const bookingBlockedMessage = {{ booking_blocked_message|tojson }};
 const academyId = {{ academy_id|tojson }};
 const adminLoginNoticeRequested = {{ login_notice|tojson }};
 const allowedAdminTabs = adminRole === 'subadmin'
@@ -1893,6 +1917,7 @@ function reservationHourOptions(start, end, selected, include24=false) {
 function openReservationEditor(id) {
   const row = reservationRows.find(r => r.id === id);
   if (!row) return alert('예약 정보를 찾을 수 없습니다.');
+  if (memberForReservation(row)?.booking_blocked) return alert(bookingBlockedMessage);
 
   const start = new Date(row.start_at);
   const end = new Date(row.end_at);
@@ -2301,6 +2326,13 @@ async function loadMemberCategories() {
   renderMemberCategories();
 }
 
+function syncBookingBlock(prefix) {
+  const blocked = document.getElementById(prefix + 'BookingBlocked').checked;
+  // 사용 중인 추가예약 설정은 보존하여 차단 해제 시 다시 적용한다.
+  document.getElementById(prefix + 'AllowAdditional').disabled = blocked;
+  document.getElementById(prefix + 'BookingBlockNote').hidden = !blocked;
+}
+
 function readBookingLimit(value) {
   const text = String(value ?? '').trim();
   if (!text) return null;
@@ -2320,6 +2352,7 @@ async function createAuthorizedUser() {
     booking_limit_hours = readBookingLimit(document.getElementById('userBookingLimit').value);
   } catch(e) { return alert(e.message); }
   const allow_additional_booking = document.getElementById('userAllowAdditional').checked;
+  const booking_blocked = document.getElementById('userBookingBlocked').checked;
 
   if (!name) return alert('이름을 입력해 주세요.');
   if (!/^\d{4}$/.test(phone_last4)) return alert('전화번호 끝 4자리는 숫자 4자리로 입력해 주세요.');
@@ -2333,12 +2366,15 @@ async function createAuthorizedUser() {
         category_id: categoryValue ? Number(categoryValue) : null,
         booking_limit_hours,
         allow_additional_booking,
+        booking_blocked,
       })
     });
     document.getElementById('userName').value='';
     document.getElementById('userPhone4').value='';
     document.getElementById('userBookingLimit').value='';
     document.getElementById('userAllowAdditional').checked=false;
+    document.getElementById('userBookingBlocked').checked=false;
+    syncBookingBlock('user');
     await loadAuthorizedUsers();
   } catch(e) { alert(e.message); }
 }
@@ -2483,6 +2519,7 @@ function renderMemberReservationHours() {
 function openMemberReservation(id) {
   const user = authorizedUserRows.find(u => u.id === id);
   if (!user) return alert('회원 정보를 찾을 수 없습니다.');
+  if (user.booking_blocked) return alert(bookingBlockedMessage);
   memberReservationCurrentUser = user;
   selectedMemberReservationHours.clear();
   document.getElementById('memberReservationUserId').value = user.id;
@@ -2555,6 +2592,8 @@ function openMemberEditor(id) {
   document.getElementById('editUserCategory').innerHTML = categoryOptions(row.category_id, false);
   document.getElementById('editUserBookingLimit').value = row.booking_limit_hours ?? '';
   document.getElementById('editUserAllowAdditional').checked = !!row.allow_additional_booking;
+  document.getElementById('editUserBookingBlocked').checked = !!row.booking_blocked;
+  syncBookingBlock('editUser');
   document.getElementById('memberEditModal').classList.add('active');
 }
 
@@ -2577,6 +2616,7 @@ async function saveMemberEdit() {
       booking_limit_hours = readBookingLimit(document.getElementById('editUserBookingLimit').value);
     } catch(e) { return alert(e.message); }
     const allow_additional_booking = document.getElementById('editUserAllowAdditional').checked;
+    const booking_blocked = document.getElementById('editUserBookingBlocked').checked;
 
     if (!name) return alert('이름을 입력해 주세요.');
     if (!/^\d{4}$/.test(phone_last4)) return alert('전화번호 끝 4자리는 숫자 4자리로 입력해 주세요.');
@@ -2586,6 +2626,7 @@ async function saveMemberEdit() {
       category_id: categoryValue ? Number(categoryValue) : null,
       booking_limit_hours,
       allow_additional_booking,
+      booking_blocked,
     };
   }
 
@@ -2596,6 +2637,7 @@ async function saveMemberEdit() {
     });
     closeMemberEditor();
     await loadAuthorizedUsers();
+    renderReservations();
   } catch(e) { alert(e.message); }
 }
 
@@ -2634,7 +2676,9 @@ function renderAuthorizedUsers() {
       <td data-label="이름"><strong>${escapeHtml(u.name)}</strong></td>
       <td data-label="전화 끝 4자리">${escapeHtml(u.phone_last4)}</td>
       <td data-label="카테고리">${u.category_name ? `<span class="category-pill">${escapeHtml(u.category_name)}</span>` : '<span class="muted">미지정</span>'}</td>
-      <td data-label="예약시간 제한">${u.booking_limit_hours ? `${u.booking_limit_hours}시간` : '<span class="member-limit-free">자유</span>'}</td>
+      <td data-label="예약시간 제한">${u.booking_blocked
+        ? '<span class="badge" data-status="예약 불가">예약 불가</span>'
+        : u.booking_limit_hours ? `${u.booking_limit_hours}시간` : '<span class="member-limit-free">자유</span>'}</td>
       <td data-label="관리" class="actions"><div class="mobile-actions">
         <button onclick="openMemberEditor(${u.id})">수정</button>
         <button class="primary" onclick="openMemberReservation(${u.id})">예약</button>
