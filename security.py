@@ -67,14 +67,14 @@ def _current_admin_password_version(academy_id: int, role: str = "admin") -> str
 
 
 def _ensure_academy_active(academy_id: int) -> None:
-    # 비활성화된 학원은 기존 로그인 세션/앱 토큰이 남아 있어도 사용할 수 없게 한다.
+    # 비활성화된 기관은 기존 로그인 세션/앱 토큰이 남아 있어도 사용할 수 없게 한다.
     from db import SessionLocal
     from models import Academy
 
     with SessionLocal() as db:
         academy = db.get(Academy, academy_id)
         if academy is None or not academy.is_active:
-            raise HTTPException(status_code=401, detail="현재 비활성화된 학원입니다.")
+            raise HTTPException(status_code=401, detail="현재 비활성화된 기관입니다.")
 
 
 def create_admin_session(academy_id: int, password_hash: str, role: str = "admin") -> str:
@@ -163,10 +163,10 @@ def verify_academy_registration_token(token: str) -> dict:
     try:
         data = _registration_serializer.loads(token, max_age=REGISTRATION_TOKEN_MAX_AGE_SECONDS)
     except (BadSignature, SignatureExpired):
-        raise HTTPException(status_code=401, detail="학원 등록 인증 시간이 만료되었습니다. 인증키를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="기관 등록 인증 시간이 만료되었습니다. 인증키를 다시 확인해 주세요.")
 
     if data.get("scope") != "academy_registration":
-        raise HTTPException(status_code=403, detail="잘못된 학원 등록 인증입니다.")
+        raise HTTPException(status_code=403, detail="잘못된 기관 등록 인증입니다.")
     return data
 
 
@@ -181,10 +181,10 @@ def verify_academy_management_token(token: str) -> dict:
     try:
         data = _management_serializer.loads(token, max_age=REGISTRATION_TOKEN_MAX_AGE_SECONDS)
     except (BadSignature, SignatureExpired):
-        raise HTTPException(status_code=401, detail="학원관리 인증 시간이 만료되었습니다. 인증키를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="기관 관리 인증 시간이 만료되었습니다. 인증키를 다시 확인해 주세요.")
 
     if data.get("scope") != "academy_management":
-        raise HTTPException(status_code=403, detail="잘못된 학원관리 인증입니다.")
+        raise HTTPException(status_code=403, detail="잘못된 기관 관리 인증입니다.")
     return data
 
 

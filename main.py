@@ -146,8 +146,8 @@ class PracticeJournalUpdatePayload(BaseModel):
         return value
 
 
-# 회원 카테고리 표시 순서만 별도 테이블에 저장한다.
-# 기존 카테고리/회원 테이블 구조는 변경하지 않는다.
+# 이용자 카테고리 표시 순서만 별도 테이블에 저장한다.
+# 기존 카테고리/이용자 테이블 구조는 변경하지 않는다.
 member_category_orders_table = Table(
     "academy_member_category_orders",
     Base.metadata,
@@ -168,7 +168,7 @@ room_orders_table = Table(
 )
 
 
-# 연습일지는 기존 예약/회원/학원 테이블을 변경하지 않고 별도 테이블 하나만 추가한다.
+# 연습일지는 기존 예약/이용자/기관 테이블을 변경하지 않고 별도 테이블 하나만 추가한다.
 practice_journals_table = Table(
     "academy_practice_journals",
     Base.metadata,
@@ -211,7 +211,7 @@ notice_settings_table = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
-# 학원별 관리자 공지. 기존 전체공지 저장소와 분리해 전체공지 동작을 유지한다.
+# 기관별 관리자 공지. 기존 전체공지 저장소와 분리해 전체공지 동작을 유지한다.
 academy_notice_settings_table = Table(
     "academy_admin_notice_settings",
     Base.metadata,
@@ -229,7 +229,7 @@ LEGACY_RECOVERY_NAME = os.getenv("ADMIN_RECOVERY_NAME", "김병현").strip() or 
 LEGACY_RECOVERY_PHONE_LAST4 = os.getenv("ADMIN_RECOVERY_PHONE_LAST4", "0667").strip() or "0667"
 
 # 2026-08 기준 대한민국 시·도 / 시·군·구 목록.
-# 학원 등록/수정 화면에서 항상 전체 지역을 선택할 수 있게 한다.
+# 기관 등록/수정 화면에서 항상 전체 지역을 선택할 수 있게 한다.
 KOREA_REGION_DISTRICTS: dict[str, list[str]] = {
     "서울특별시": ["종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구", "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"],
     "부산광역시": ["중구", "서구", "동구", "영도구", "부산진구", "동래구", "남구", "북구", "해운대구", "사하구", "금정구", "강서구", "연제구", "수영구", "사상구", "기장군"],
@@ -581,7 +581,7 @@ def _validate_category_for_academy(db: Session, academy_id: int, category_id: in
         )
     )
     if category is None:
-        raise HTTPException(status_code=404, detail="회원 카테고리를 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="이용자 카테고리를 찾을 수 없습니다.")
     return category
 
 
@@ -812,7 +812,7 @@ def _member_reserved_hours_for_day(
     return total_seconds / 3600.0
 
 
-BOOKING_BLOCKED_MESSAGE = "예약불가능한 학생입니다"
+BOOKING_BLOCKED_MESSAGE = "현재 예약이 제한된 이용자입니다."
 
 
 class BookingLimitExceeded(HTTPException):
@@ -820,7 +820,7 @@ class BookingLimitExceeded(HTTPException):
 
 
 def _app_booking_blocked(db: Session, auth: dict) -> bool:
-    # 로그인 이후 바뀐 상태도 반영하며 다른 학원의 동명이인과 구분한다.
+    # 로그인 이후 바뀐 상태도 반영하며 다른 기관의 동명이인과 구분한다.
     return bool(db.scalar(
         select(MemberPolicy.booking_blocked)
         .join(AuthorizedUser, AuthorizedUser.id == MemberPolicy.user_id)
@@ -855,7 +855,7 @@ def _enforce_member_booking_policy(
     if duration > limit + 1e-9:
         raise BookingLimitExceeded(
             status_code=409,
-            detail=f"회원 예약시간 제한은 1회 최대 {policy.booking_limit_hours}시간입니다.",
+            detail=f"이용자에게 설정된 예약시간은 1회 최대 {policy.booking_limit_hours}시간입니다.",
         )
 
     if policy.allow_additional_booking:
@@ -886,7 +886,7 @@ def _find_logged_in_user_for_update(db: Session, auth: dict) -> AuthorizedUser:
         db, auth["academy_id"], auth.get("name"), auth.get("phone_last4"), for_update=True
     )
     if row is None:
-        raise HTTPException(status_code=401, detail="등록된 회원 정보를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="등록된 이용자 정보를 다시 확인해 주세요.")
     return row
 
 
@@ -901,7 +901,7 @@ def get_db():
 def get_academy(db: Session, academy_id: int) -> Academy:
     academy = db.get(Academy, academy_id)
     if academy is None or not academy.is_active:
-        raise HTTPException(status_code=404, detail="등록된 학원을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="등록된 기관을 찾을 수 없습니다.")
     return academy
 
 
@@ -949,7 +949,7 @@ def _has_legacy_data(db: Session, tables: set[str]) -> bool:
 
 
 def _ensure_academy_location_columns() -> None:
-    """기존 학원 데이터를 유지한 채 위치 컬럼만 안전하게 추가한다."""
+    """기존 기관 데이터를 유지한 채 위치 컬럼만 안전하게 추가한다."""
     inspector = inspect(engine)
     if "academies" not in set(inspector.get_table_names()):
         return
@@ -972,7 +972,7 @@ def _ensure_academy_location_columns() -> None:
 
 
 def _ensure_member_booking_blocked_column() -> None:
-    # create_all은 기존 테이블에 컬럼을 추가하지 않는다. 기존 회원은 모두 예약 가능하다.
+    # create_all은 기존 테이블에 컬럼을 추가하지 않는다. 기존 이용자는 모두 예약 가능하다.
     with engine.begin() as connection:
         if any(col["name"] == "booking_blocked" for col in inspect(connection).get_columns("academy_member_policies")):
             return
@@ -1024,8 +1024,8 @@ def _ensure_room_schedule_columns() -> None:
 
 def _migrate_legacy_single_academy():
     """
-    기존 1개 학원용 테이블은 삭제하지 않고 그대로 보존한다.
-    최초 1회만 새 다중학원 테이블로 복사해 현재 킴스 학원 데이터가 사라지지 않게 한다.
+    기존 단일 기관용 테이블은 삭제하지 않고 그대로 보존한다.
+    최초 1회만 새 다중 기관 테이블로 복사해 현재 기관 데이터가 사라지지 않게 한다.
     """
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
@@ -1054,7 +1054,7 @@ def _migrate_legacy_single_academy():
             if initial_password:
                 legacy_hash = hash_password(initial_password)
         if not legacy_hash:
-            raise RuntimeError("기존 학원 관리자 비밀번호를 이전할 수 없습니다.")
+            raise RuntimeError("기존 기관 관리자 비밀번호를 이전할 수 없습니다.")
 
         db.add(AdminCredential(academy_id=academy.id, password_hash=legacy_hash))
 
@@ -1377,7 +1377,7 @@ def register_academy(payload: AcademyCreateRequest, db: Session = Depends(get_db
     region, district = _validate_academy_location(payload.region, payload.district)
 
     if db.scalar(select(Academy).where(Academy.name == academy_name)) is not None:
-        raise HTTPException(status_code=409, detail="이미 등록된 학원 이름입니다.")
+        raise HTTPException(status_code=409, detail="이미 등록된 기관명입니다.")
 
     academy = Academy(
         name=academy_name,
@@ -1397,7 +1397,7 @@ def register_academy(payload: AcademyCreateRequest, db: Session = Depends(get_db
         db.refresh(academy)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="이미 등록된 학원 이름입니다.")
+        raise HTTPException(status_code=409, detail="이미 등록된 기관명입니다.")
 
     return academy_dict(academy)
 
@@ -1424,7 +1424,7 @@ async def verify_academy_management_key(payload: AcademyRegistrationVerifyReques
 
 @app.post("/api/v1/academy-management/list")
 def list_academies_for_management(payload: AcademyManagementRequest, db: Session = Depends(get_db)):
-    # 학원삭제 버튼에서 kyh 포함 인증키 확인 후 발급된 학원관리 전용 토큰만 허용한다.
+    # 기관 삭제 버튼에서 kyh 포함 인증키 확인 후 발급된 기관 관리 전용 토큰만 허용한다.
     verify_academy_management_token(payload.registration_token)
     rows = db.scalars(
         select(Academy).order_by(Academy.name.asc(), Academy.id.asc())
@@ -1435,12 +1435,12 @@ def list_academies_for_management(payload: AcademyManagementRequest, db: Session
 def _get_academy_for_management(db: Session, academy_id: int) -> Academy:
     academy = db.get(Academy, academy_id)
     if academy is None:
-        raise HTTPException(status_code=404, detail="등록된 학원을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="등록된 기관을 찾을 수 없습니다.")
     return academy
 
 
 def _delete_legacy_academy_data_if_needed(db: Session, academy_name: str) -> None:
-    # 최초 단일학원 데이터를 다중학원 DB로 이전했던 학원을 삭제/이름변경하는 경우,
+    # 최초 단일 기관 데이터를 다중 기관 DB로 이전했던 기관을 삭제/이름변경하는 경우,
     # 남아 있는 구형 테이블 데이터도 함께 지워 서버 재시작 때 다시 복원되지 않게 한다.
     if academy_name != LEGACY_ACADEMY_NAME:
         return
@@ -1464,9 +1464,9 @@ def update_academy(payload: AcademyUpdateRequest, db: Session = Depends(get_db))
     new_name = payload.academy_name.strip()
 
     if not new_name:
-        raise HTTPException(status_code=422, detail="학원 이름을 입력해 주세요.")
+        raise HTTPException(status_code=422, detail="기관명을 입력해 주세요.")
     if db.scalar(select(Academy).where(Academy.name == new_name, Academy.id != academy.id)) is not None:
-        raise HTTPException(status_code=409, detail="이미 등록된 학원 이름입니다.")
+        raise HTTPException(status_code=409, detail="이미 등록된 기관명입니다.")
 
     # 기존 이름수정 API 호출도 깨지지 않게 지역값은 둘 다 전달된 경우에만 변경한다.
     new_region = academy.region
@@ -1490,7 +1490,7 @@ def update_academy(payload: AcademyUpdateRequest, db: Session = Depends(get_db))
         db.refresh(academy)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="이미 등록된 학원 이름입니다.")
+        raise HTTPException(status_code=409, detail="이미 등록된 기관명입니다.")
     return academy_management_dict(academy)
 
 
@@ -1535,12 +1535,12 @@ def apply_academy_notice_for_management(
 
 @app.post("/api/v1/academy-management/delete")
 def delete_academy(payload: AcademyDeleteRequest, db: Session = Depends(get_db)):
-    # 학원관리 팝업 진입 시 받은 전용 토큰을 사용하므로 내부 기능에서는 인증키를 다시 묻지 않는다.
+    # 기관 관리 팝업 진입 시 받은 전용 토큰을 사용하므로 내부 기능에서는 인증키를 다시 묻지 않는다.
     verify_academy_management_token(payload.registration_token)
     academy = _get_academy_for_management(db, payload.academy_id)
     academy_name = academy.name
 
-    # 학원에 속한 자료를 자식 -> 부모 순서로 명시적으로 삭제한다.
+    # 기관에 속한 자료를 자식 -> 부모 순서로 명시적으로 삭제한다.
     db.execute(delete(UnavailableBlock).where(UnavailableBlock.academy_id == academy.id))
     db.execute(delete(manual_practice_journals_table).where(manual_practice_journals_table.c.academy_id == academy.id))
     db.execute(delete(practice_journals_table).where(practice_journals_table.c.academy_id == academy.id))
@@ -1580,7 +1580,7 @@ def user_app_login(payload: UserLoginRequest, db: Session = Depends(get_db)):
         )
     )
     if row is None:
-        raise HTTPException(status_code=401, detail="선택한 학원에 등록된 이름과 전화번호 끝 4자리를 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="선택한 기관에 등록된 이름과 전화번호 끝 4자리를 확인해 주세요.")
 
     policy = _get_member_policy(db, row, create=False)
     category = _validate_category_for_academy(db, academy.id, policy.category_id) if policy and policy.category_id else None
@@ -1800,7 +1800,7 @@ def list_public_blocks(
     if room_id is not None:
         room_stmt = room_stmt.where(Room.id == room_id)
     room_rows = db.scalars(room_stmt).all()
-    # 기존 앱의 시간 선택 화면에도 이 회원에게만 예약 불가 구간을 내려준다.
+    # 기존 앱의 시간 선택 화면에도 이 이용자에게만 예약 불가 구간을 내려준다.
     if _app_booking_blocked(db, auth) and synthetic_to > synthetic_from:
         # 양쪽 앱의 3개월 조회는 마지막 선택 가능일의 00:00에 끝난다.
         blocked_until = synthetic_to
@@ -1978,7 +1978,7 @@ def update_my_reservation(
 ):
     """예약 시작 전 본인 예약의 연습실/날짜/시간을 변경한다.
 
-    기존 예약 1건을 수정하므로 기존 예약은 충돌/회원시간 계산에서 제외한다.
+    기존 예약 1건을 수정하므로 기존 예약은 충돌/이용자 예약시간 계산에서 제외한다.
     이용이 시작된 뒤에는 기존 '남은 시간 연습실 이동' / '이용 종료' 기능을 사용한다.
     """
     auth = require_app_token(request)
@@ -2288,7 +2288,7 @@ def end_my_reservation(
             raise HTTPException(status_code=409, detail="이미 이용시간이 종료된 예약입니다.")
 
         # 실제 종료 시각까지만 이용한 것으로 반영한다.
-        # 남은 예약시간은 즉시 비워져 다른 회원이 다시 예약할 수 있고,
+        # 남은 예약시간은 즉시 비워져 다른 이용자가 다시 예약할 수 있고,
         # 이용현황/연습일지도 실제 시작~종료 시간으로 계산된다.
         row.end_at = current
         row.cancel_reason = EARLY_END_REASON_PREFIX + reason
@@ -2315,7 +2315,7 @@ def list_my_practice_journals(request: Request, db: Session = Depends(get_db)):
     academy_id = auth["academy_id"]
     member = _current_member(db, academy_id, auth.get("name"), auth.get("phone_last4"))
     if member is None:
-        raise HTTPException(status_code=401, detail="등록된 회원 정보를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="등록된 이용자 정보를 다시 확인해 주세요.")
 
     journal_rows = db.execute(
         select(practice_journals_table)
@@ -2361,7 +2361,7 @@ def list_my_pending_practice_journals(request: Request, db: Session = Depends(ge
     academy_id = auth["academy_id"]
     member = _current_member(db, academy_id, auth.get("name"), auth.get("phone_last4"))
     if member is None:
-        raise HTTPException(status_code=401, detail="등록된 회원 정보를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="등록된 이용자 정보를 다시 확인해 주세요.")
 
     reservations = db.scalars(
         select(Reservation).where(
@@ -2391,7 +2391,7 @@ def create_my_practice_journal(
     academy_id = auth["academy_id"]
     member = _current_member(db, academy_id, auth.get("name"), auth.get("phone_last4"))
     if member is None:
-        raise HTTPException(status_code=401, detail="등록된 회원 정보를 다시 확인해 주세요.")
+        raise HTTPException(status_code=401, detail="등록된 이용자 정보를 다시 확인해 주세요.")
 
     reservation = db.scalar(
         select(Reservation).where(
@@ -2408,7 +2408,7 @@ def create_my_practice_journal(
     if _aware_utc(reservation.end_at) > now_utc():
         raise HTTPException(status_code=409, detail="예약시간이 종료된 후 연습일지를 작성할 수 있습니다.")
     if _practice_journal_for_reservation(db, reservation.id) is not None:
-        raise HTTPException(status_code=409, detail="이미 작성된 연습일지가 있습니다. 학생은 작성 후 수정할 수 없습니다.")
+        raise HTTPException(status_code=409, detail="이미 작성된 연습일지가 있습니다. 이용자는 작성 후 수정할 수 없습니다.")
 
     now = now_utc()
     journal_id = str(uuid.uuid4())
@@ -2686,8 +2686,8 @@ def admin_notice(request: Request, db: Session = Depends(get_db)):
     state = _notice_state(db, "regular")
     notices = [state["content"].strip()] if state["enabled"] and state["content"].strip() else []
 
-    # 기존 앱이 일반공지 API만 호출하는 경우에도 앱 수정 없이 자기 학원 공지를 받는다.
-    # 웹 화면은 학원 공지를 별도 API로 표시하므로 앱 Bearer 토큰일 때만 합친다.
+    # 기존 앱이 일반공지 API만 호출하는 경우에도 앱 수정 없이 자기 기관 공지를 받는다.
+    # 웹 화면은 기관 공지를 별도 API로 표시하므로 앱 Bearer 토큰일 때만 합친다.
     if auth.get("scope") == "admin_app":
         academy_state = _academy_notice_state(db, auth["academy_id"])
         academy_content = academy_state["content"].strip()
@@ -3010,7 +3010,7 @@ def admin_update_user(
     auth = require_admin(request)
     fields = payload.model_fields_set
     if auth.get("role") == "subadmin" and (not fields or fields - {"category_id"}):
-        raise HTTPException(status_code=403, detail="서브관리자는 회원 카테고리만 수정할 수 있습니다.")
+        raise HTTPException(status_code=403, detail="서브관리자는 이용자 카테고리만 수정할 수 있습니다.")
 
     row = db.scalar(
         select(AuthorizedUser).where(
@@ -3019,7 +3019,7 @@ def admin_update_user(
         ).with_for_update()
     )
     if row is None:
-        raise HTTPException(status_code=404, detail="등록 사용자를 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
 
     policy = _get_member_policy(db, row, create=True)
 
@@ -3062,7 +3062,7 @@ def admin_delete_user(user_id: int, request: Request, db: Session = Depends(get_
         )
     )
     if row is None:
-        raise HTTPException(status_code=404, detail="등록 사용자를 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
     db.execute(delete(MemberPolicy).where(MemberPolicy.user_id == row.id))
     db.delete(row)
     db.commit()
@@ -3097,9 +3097,9 @@ def admin_create_member_reservation(
             .with_for_update()
         )
         if user is None:
-            raise HTTPException(status_code=404, detail="등록 사용자를 찾을 수 없습니다.")
+            raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
 
-        # 회원에게 설정된 예약시간 제한을 그대로 적용한다.
+        # 이용자에게 설정된 예약시간 제한을 그대로 적용한다.
         # 제한을 초과하는 경우에만 관리자 비밀번호를 다시 확인하여 이번 예약 1건을 예외 승인한다.
         policy_error = None
         try:
@@ -3116,7 +3116,7 @@ def admin_create_member_reservation(
                 credential_hash = get_admin_credential(db, academy_id).password_hash
             password = (payload.admin_password or "").strip()
             if not password or not credential_hash or not verify_password(password, credential_hash):
-                detail = getattr(policy_error, "detail", "회원 예약시간 제한을 초과했습니다.")
+                detail = getattr(policy_error, "detail", "이용자 예약시간 제한을 초과했습니다.")
                 raise HTTPException(
                     status_code=409,
                     detail=f"{detail} 현재 로그인한 관리자 비밀번호를 입력하면 이번 예약에 한해 추가시간을 승인할 수 있습니다.",
@@ -3204,7 +3204,7 @@ def admin_list_practice_journals(
         )
     )
     if user is None:
-        raise HTTPException(status_code=404, detail="회원을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="이용자를 찾을 수 없습니다.")
 
     journal_rows = db.execute(
         select(practice_journals_table)
@@ -3257,7 +3257,7 @@ def admin_list_pending_practice_journals(
         )
     )
     if user is None:
-        raise HTTPException(status_code=404, detail="회원을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="이용자를 찾을 수 없습니다.")
 
     reservations = db.scalars(
         select(Reservation).where(
@@ -3290,7 +3290,7 @@ def admin_create_practice_journal(
         )
     )
     if user is None:
-        raise HTTPException(status_code=404, detail="회원을 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="이용자를 찾을 수 없습니다.")
 
     # 기존 기능: 종료된 예약에서 등록
     if payload.reservation_id:
@@ -3303,7 +3303,7 @@ def admin_create_practice_journal(
             )
         )
         if reservation is None:
-            raise HTTPException(status_code=404, detail="회원의 예약을 찾을 수 없습니다.")
+            raise HTTPException(status_code=404, detail="이용자의 예약을 찾을 수 없습니다.")
         if reservation.cancelled_at is not None:
             raise HTTPException(status_code=409, detail="취소된 예약에는 연습일지를 등록할 수 없습니다.")
         if _aware_utc(reservation.end_at) > now_utc():
@@ -3490,7 +3490,7 @@ def _validate_operational_backup(payload: dict) -> dict:
         return result
 
     category_ids = source_ids(categories, "카테고리")
-    user_ids = source_ids(users, "회원")
+    user_ids = source_ids(users, "이용자")
     room_ids = source_ids(rooms, "연습실")
     reservation_ids = source_ids(reservations, "예약")
     source_ids(blocks, "예약불가")
@@ -3504,22 +3504,22 @@ def _validate_operational_backup(payload: dict) -> dict:
 
     for row in users:
         if not str(row.get("name", "")).strip() or len(str(row.get("phone_last4", ""))) != 4:
-            raise HTTPException(status_code=422, detail="백업 파일의 회원 정보가 올바르지 않습니다.")
-        _backup_datetime(row.get("created_at"), "회원 생성일")
+            raise HTTPException(status_code=422, detail="백업 파일의 이용자 정보가 올바르지 않습니다.")
+        _backup_datetime(row.get("created_at"), "이용자 생성일")
 
     for row in policies:
         user_source_id = str(row.get("user_source_id"))
         category_source_id = row.get("category_source_id")
         if user_source_id not in user_ids:
-            raise HTTPException(status_code=422, detail="백업 파일의 회원 정책 연결정보가 올바르지 않습니다.")
+            raise HTTPException(status_code=422, detail="백업 파일의 이용자 정책 연결정보가 올바르지 않습니다.")
         if category_source_id is not None and str(category_source_id) not in category_ids:
-            raise HTTPException(status_code=422, detail="백업 파일의 회원 카테고리 연결정보가 올바르지 않습니다.")
+            raise HTTPException(status_code=422, detail="백업 파일의 이용자 카테고리 연결정보가 올바르지 않습니다.")
         limit = row.get("booking_limit_hours")
         if limit is not None and (not isinstance(limit, int) or limit < 1 or limit > 24):
             raise HTTPException(status_code=422, detail="백업 파일의 예약시간 제한값이 올바르지 않습니다.")
         if not isinstance(row.get("booking_blocked", False), bool):
             raise HTTPException(status_code=422, detail="백업 파일의 예약 불가 설정이 올바르지 않습니다.")
-        _backup_datetime(row.get("updated_at"), "회원 정책 수정일")
+        _backup_datetime(row.get("updated_at"), "이용자 정책 수정일")
 
     for row in rooms:
         if not str(row.get("name", "")).strip():
@@ -3569,7 +3569,7 @@ def _validate_operational_backup(payload: dict) -> dict:
             raise HTTPException(status_code=422, detail="백업 파일의 연습일지 예약 연결정보가 올바르지 않습니다.")
         user_source_id = row.get("user_source_id")
         if user_source_id is not None and str(user_source_id) not in user_ids:
-            raise HTTPException(status_code=422, detail="백업 파일의 연습일지 회원 연결정보가 올바르지 않습니다.")
+            raise HTTPException(status_code=422, detail="백업 파일의 연습일지 이용자 연결정보가 올바르지 않습니다.")
         if not str(row.get("content", "")).strip():
             raise HTTPException(status_code=422, detail="백업 파일의 연습일지 내용이 올바르지 않습니다.")
         _backup_datetime(row.get("created_at"), "연습일지 생성일")
@@ -3577,7 +3577,7 @@ def _validate_operational_backup(payload: dict) -> dict:
 
     for row in manual_journals:
         if str(row.get("user_source_id")) not in user_ids:
-            raise HTTPException(status_code=422, detail="백업 파일의 관리자 직접등록 연습일지 회원 연결정보가 올바르지 않습니다.")
+            raise HTTPException(status_code=422, detail="백업 파일의 관리자 직접등록 연습일지 이용자 연결정보가 올바르지 않습니다.")
         start_at = _backup_datetime(row.get("start_at"), "관리자 직접등록 연습 시작시간")
         end_at = _backup_datetime(row.get("end_at"), "관리자 직접등록 연습 종료시간")
         if end_at <= start_at:
@@ -3611,7 +3611,7 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
         "version": BACKUP_VERSION,
         "created_at": now_utc().isoformat(),
         "data": {
-            # 학원명/학원ID/활성상태/최초관리자/관리자비밀번호 등 학원 계정 자체는 백업하지 않는다.
+            # 기관명/기관ID/활성상태/최초관리자/관리자비밀번호 등 기관 계정 자체는 백업하지 않는다.
             "member_categories": [
                 {"source_id": row.id, "name": row.name, "created_at": _backup_iso(row.created_at)}
                 for row in categories
@@ -3713,7 +3713,7 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
 @app.get("/api/admin/backup")
 def admin_download_backup(request: Request, db: Session = Depends(get_db)):
     academy_id = _main_admin_academy_id(request)
-    # 로그인한 현재 학원의 운영데이터만 백업한다. Academy/AdminCredential 행은 포함하지 않는다.
+    # 로그인한 현재 기관의 운영데이터만 백업한다. Academy/AdminCredential 행은 포함하지 않는다.
     payload = _build_operational_backup(db, academy_id)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -3768,7 +3768,7 @@ async def admin_restore_backup(
     data = _validate_operational_backup(payload)
 
     try:
-        # 현재 학원의 운영데이터만 교체한다. 학원명/활성상태/복구정보/관리자 비밀번호는 그대로 유지한다.
+        # 현재 기관의 운영데이터만 교체한다. 기관명/활성상태/복구정보/관리자 비밀번호는 그대로 유지한다.
         db.execute(delete(manual_practice_journals_table).where(manual_practice_journals_table.c.academy_id == academy_id))
         db.execute(delete(practice_journals_table).where(practice_journals_table.c.academy_id == academy_id))
         db.execute(delete(UnavailableBlock).where(UnavailableBlock.academy_id == academy_id))
@@ -3806,7 +3806,7 @@ async def admin_restore_backup(
                 academy_id=academy_id,
                 name=str(source["name"]).strip(),
                 phone_last4=str(source["phone_last4"]),
-                created_at=_backup_datetime(source["created_at"], "회원 생성일"),
+                created_at=_backup_datetime(source["created_at"], "이용자 생성일"),
             )
             db.add(row)
             db.flush()
@@ -3821,7 +3821,7 @@ async def admin_restore_backup(
                 booking_limit_hours=source.get("booking_limit_hours"),
                 allow_additional_booking=bool(source.get("allow_additional_booking", False)),
                 booking_blocked=source.get("booking_blocked", False),
-                updated_at=_backup_datetime(source["updated_at"], "회원 정책 수정일"),
+                updated_at=_backup_datetime(source["updated_at"], "이용자 정책 수정일"),
             ))
 
         room_map: dict[str, int] = {}

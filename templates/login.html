@@ -41,19 +41,19 @@
 <body>
   <form class="card" method="post" action="/admin/login">
     <h1>연습실 예약 시스템</h1>
-    <p>학원을 선택한 후 관리자 로그인해 주세요.</p>
+    <p>기관을 선택한 후 관리자로 로그인해 주세요.</p>
 
     {% if password_reset %}
       <div class="notice success">비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.</div>
     {% endif %}
     {% if login_error %}
-      <div class="notice error">학원과 관리자/서브관리자 비밀번호를 확인해 주세요.</div>
+      <div class="notice error">기관과 관리자/서브관리자 비밀번호를 확인해 주세요.</div>
     {% endif %}
     {% if reauth %}
       <div class="notice error">관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.</div>
     {% endif %}
 
-    <input id="academySearch" autocomplete="off" placeholder="학원 검색" oninput="filterLoginAcademies()">
+    <input id="academySearch" autocomplete="off" placeholder="기관 검색" oninput="filterLoginAcademies()">
     <div id="academySearchResults" class="academy-search-results hidden"></div>
 
     <div class="academy-location-row">
@@ -62,7 +62,7 @@
     </div>
 
     <select id="academySelect" name="academy_id" required onchange="onLoginAcademySelectChange()">
-      <option value="">학원 선택</option>
+      <option value="">기관 선택</option>
       {% for academy in academies %}
         <option value="{{ academy.id }}" data-region="{{ academy.region or '' }}" data-district="{{ academy.district or '' }}" {% if selected_academy_id|string == academy.id|string %}selected{% endif %}>{{ academy.name }}</option>
       {% endfor %}
@@ -70,15 +70,15 @@
 
     <input name="password" type="password" autocomplete="current-password" placeholder="관리자 / 서브관리자 비밀번호" required>
     <button class="primary" type="submit">로그인</button>
-    <button class="secondary" type="button" onclick="openRegister()">학원등록</button>
-    <button type="button" onclick="openDeleteAcademy()">학원관리</button>
+    <button class="secondary" type="button" onclick="openRegister()">기관 등록</button>
+    <button type="button" onclick="openDeleteAcademy()">기관 관리</button>
     <a class="forgot" href="#" onclick="openForgot(event)">비밀번호를 잊으셨나요?</a>
   </form>
 
   <div id="registerModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="registerTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="registerTitle">학원등록</h2>
+        <h2 id="registerTitle">기관 등록</h2>
         <button class="close" type="button" onclick="closeRegister()">닫기</button>
       </div>
 
@@ -86,24 +86,24 @@
 
       <div id="verifyStep">
         <div class="step-title">1. 인증키 확인</div>
-        <p class="muted">인증키를 입력해 학원 등록 권한을 확인합니다.</p>
+        <p class="muted">인증키를 입력해 기관 등록 권한을 확인합니다.</p>
         <input id="licenseKey" autocomplete="off" placeholder="인증키">
         <button id="verifyButton" class="primary" type="button" onclick="verifyKey()">인증하기</button>
       </div>
 
       <div id="academyStep" class="hidden">
-        <div class="step-title">2. 학원 정보 등록</div>
+        <div class="step-title">2. 기관 정보 등록</div>
         <p class="muted">성함과 전화번호 끝 4자리는 비밀번호 찾기에 사용됩니다.</p>
         <div class="academy-location-row">
           <select id="newAcademyRegion" aria-label="지역" onchange="updateDistrictOptions('newAcademyRegion','newAcademyDistrict')"></select>
           <select id="newAcademyDistrict" aria-label="시·군·구"></select>
         </div>
-        <input id="newAcademyName" autocomplete="organization" placeholder="학원 이름">
+        <input id="newAcademyName" autocomplete="organization" placeholder="기관명">
         <input id="recoveryName" autocomplete="name" placeholder="최초 관리자 성함">
         <input id="recoveryPhone4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="전화번호 끝 4자리">
         <input id="initialPassword" type="password" autocomplete="new-password" placeholder="관리자 비밀번호">
         <input id="initialPasswordConfirm" type="password" autocomplete="new-password" placeholder="관리자 비밀번호 확인">
-        <button id="registerButton" class="primary" type="button" onclick="registerAcademy()">학원 등록 완료</button>
+        <button id="registerButton" class="primary" type="button" onclick="registerAcademy()">기관 등록 완료</button>
       </div>
     </div>
   </div>
@@ -111,7 +111,7 @@
   <div id="deleteAcademyModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="deleteAcademyTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="deleteAcademyTitle">학원관리</h2>
+        <h2 id="deleteAcademyTitle">기관 관리</h2>
         <button class="close" type="button" onclick="closeDeleteAcademy()">닫기</button>
       </div>
 
@@ -119,7 +119,7 @@
 
       <div id="deleteVerifyStep">
         <div class="step-title">1. 인증키 확인</div>
-        <p class="muted">인증키를 입력해 학원 관리 권한을 확인합니다.</p>
+        <p class="muted">인증키를 입력해 기관 관리 권한을 확인합니다.</p>
         <input id="deleteLicenseKey" autocomplete="off" placeholder="인증키">
         <button id="deleteVerifyButton" class="primary" type="button" onclick="verifyDeleteKey()">인증하기</button>
       </div>
@@ -138,7 +138,7 @@
   <div id="academyActionModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="academyActionTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="academyActionTitle">학원관리</h2>
+        <h2 id="academyActionTitle">기관 관리</h2>
         <button class="close" type="button" onclick="closeAcademyAction()">닫기</button>
       </div>
 
@@ -149,7 +149,7 @@
           <select id="academyActionRegion" aria-label="지역" onchange="updateDistrictOptions('academyActionRegion','academyActionDistrict')"></select>
           <select id="academyActionDistrict" aria-label="시·군·구"></select>
         </div>
-        <input id="academyActionNameInput" autocomplete="organization" placeholder="학원 이름">
+        <input id="academyActionNameInput" autocomplete="organization" placeholder="기관명">
       </div>
       <div id="academyActionNoticeFields" class="academy-action-notice-fields hidden">
         <textarea id="academyActionNoticeInput" maxlength="10000" placeholder="공지 내용을 입력해 주세요."></textarea>
@@ -157,7 +157,7 @@
           <input id="academyActionNoticeEnabled" type="checkbox">
           <span>사이트·모바일 관리자 로그인 시 공지 표시</span>
         </label>
-        <p class="muted academy-notice-help">이 공지는 해당 학원의 메인 관리자가 사이트나 모바일 앱에 로그인할 때 표시됩니다.</p>
+        <p class="muted academy-notice-help">이 공지는 해당 기관의 메인 관리자가 사이트나 모바일 앱에 로그인할 때 표시됩니다.</p>
       </div>
 
       <div class="modal-actions">
@@ -237,7 +237,7 @@ function renderLoginAcademySelect(preserveSelected = true) {
     const selectedRow = loginAcademyById(selected);
     if (selectedRow) rows = [selectedRow];
   }
-  select.innerHTML = '<option value="">학원 선택</option>' + rows.map(row =>
+  select.innerHTML = '<option value="">기관 선택</option>' + rows.map(row =>
     `<option value="${row.id}" data-region="${escapeHtml(row.region || '')}" data-district="${escapeHtml(row.district || '')}">${escapeHtml(row.name)}</option>`
   ).join('');
   if (selected && rows.some(row => String(row.id) === String(selected))) select.value = selected;
@@ -411,7 +411,7 @@ async function registerAcademy() {
   const confirm = document.getElementById('initialPasswordConfirm').value;
 
   if (!region || !district) return showRegisterError('지역과 시·군·구를 선택해 주세요.');
-  if (!academyName || !recoveryName) return showRegisterError('학원 이름과 성함을 입력해 주세요.');
+  if (!academyName || !recoveryName) return showRegisterError('기관명과 성함을 입력해 주세요.');
   if (!/^\d{4}$/.test(recoveryPhone4)) return showRegisterError('전화번호 끝 4자리는 숫자 4자리로 입력해 주세요.');
   if (password.length < 4) return showRegisterError('관리자 비밀번호는 4자 이상 입력해 주세요.');
   if (password !== confirm) return showRegisterError('관리자 비밀번호 확인이 일치하지 않습니다.');
@@ -436,7 +436,7 @@ async function registerAcademy() {
     showRegisterError(e.message);
   } finally {
     button.disabled = false;
-    button.textContent = '학원 등록 완료';
+    button.textContent = '기관 등록 완료';
   }
 }
 
@@ -450,7 +450,7 @@ function openDeleteAcademy() {
   deletionToken = null;
   managedAcademies = [];
   managementActiveState = true;
-  document.getElementById('deleteAcademyTitle').textContent = '학원관리';
+  document.getElementById('deleteAcademyTitle').textContent = '기관 관리';
   document.getElementById('academyManagementSearch').value = '';
   showDeleteAcademyError('');
   document.getElementById('deleteLicenseKey').value = '';
@@ -537,7 +537,7 @@ async function verifyDeleteKey() {
     const data = await jsonPost('/api/v1/academy-management/verify', {license_key:key});
     deletionToken = data.management_token;
     await loadDeleteAcademies();
-    document.getElementById('deleteAcademyTitle').textContent = '학원관리';
+    document.getElementById('deleteAcademyTitle').textContent = '기관 관리';
     document.getElementById('deleteVerifyStep').classList.add('hidden');
     document.getElementById('deleteAcademyStep').classList.remove('hidden');
   } catch (e) {
@@ -588,15 +588,15 @@ async function openAcademyAction(action, academyId, academyName, isActive = null
   confirmButton.disabled = false;
 
   if (action === 'notice') {
-    title.textContent = '학원 공지';
+    title.textContent = '기관 공지';
     message.textContent = `${pendingAcademyAction.academyName}의 사이트·모바일 관리자에게 표시할 공지입니다.`;
     noticeFields.classList.remove('hidden');
     confirmButton.textContent = '저장';
     confirmButton.classList.remove('danger');
     confirmButton.disabled = true;
   } else if (action === 'rename') {
-    title.textContent = '학원 수정';
-    message.textContent = '지역, 시·군·구와 학원 이름을 수정할 수 있습니다.';
+    title.textContent = '기관 수정';
+    message.textContent = '지역, 시·군·구와 기관명을 수정할 수 있습니다.';
     populateRegionSelect('academyActionRegion', 'academyActionDistrict', pendingAcademyAction.region, pendingAcademyAction.district);
     input.value = pendingAcademyAction.academyName;
     fields.classList.remove('hidden');
@@ -609,10 +609,10 @@ async function openAcademyAction(action, academyId, academyName, isActive = null
     confirmButton.textContent = actionName;
     confirmButton.classList.remove('danger');
   } else if (action === 'delete') {
-    title.textContent = '학원 삭제';
+    title.textContent = '기관 삭제';
     message.textContent =
       `${pendingAcademyAction.academyName}을(를) 삭제하시겠습니까?\n\n` +
-      '해당 학원의 연습실, 원생/강사, 예약, 예약불가 시간, 관리자 정보가 모두 삭제되며 복구할 수 없습니다.';
+      '해당 기관의 연습실, 이용자, 예약, 예약불가 시간, 관리자 정보가 모두 삭제되며 복구할 수 없습니다.';
     confirmButton.textContent = '삭제';
     confirmButton.classList.add('danger');
   }
@@ -678,7 +678,7 @@ async function confirmAcademyAction() {
         return;
       }
       if (!newName) {
-        showAcademyActionError('학원 이름을 입력해 주세요.');
+        showAcademyActionError('기관명을 입력해 주세요.');
         return;
       }
 

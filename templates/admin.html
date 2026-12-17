@@ -422,7 +422,7 @@
       .room-actions { margin-top:11px; }
       .room-actions button { padding:8px 4px; }
 
-      /* 회원/예약 표는 가로 스크롤 대신 카드형 */
+      /* 이용자/예약 표는 가로 스크롤 대신 카드형 */
       .scroll { overflow:visible; }
       .member-table, .reservation-table { min-width:0; display:block; }
       .member-table thead, .reservation-table thead { display:none; }
@@ -509,7 +509,7 @@
 <nav class="admin-tabs" aria-label="관리자 메뉴">
   <div class="admin-tabs-inner">
     {% if admin_role == 'admin' %}<button type="button" class="tab-button active" data-tab="rooms" onclick="switchAdminTab('rooms')">연습실 관리</button>{% endif %}
-    <button type="button" class="tab-button{% if admin_role == 'subadmin' %} active{% endif %}" data-tab="members" onclick="switchAdminTab('members')">회원관리</button>
+    <button type="button" class="tab-button{% if admin_role == 'subadmin' %} active{% endif %}" data-tab="members" onclick="switchAdminTab('members')">이용자 관리</button>
     <button type="button" class="tab-button" data-tab="reservations" onclick="switchAdminTab('reservations')">예약현황</button>
     <button type="button" class="tab-button" data-tab="room-status" onclick="switchAdminTab('room-status')">연습실 현황</button>
     <button type="button" class="tab-button" data-tab="usage" onclick="switchAdminTab('usage')">이용현황</button>
@@ -584,7 +584,7 @@
   <section id="tab-members" class="tab-panel">
     <section class="card">
       <div class="member-card-head">
-        <h2>원생/강사 로그인 관리</h2>
+        <h2>이용자 계정 관리</h2>
         <button type="button" onclick="openCategoryManager()">카테고리 관리</button>
       </div>
 
@@ -615,10 +615,10 @@
             예약 불가
           </label>
         </div>
-        <div id="userBookingBlockNote" class="booking-block-note" role="status" hidden>예약 불가를 해제할 때까지 원생과 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
+        <div id="userBookingBlockNote" class="booking-block-note" role="status" hidden>예약 불가를 해제할 때까지 이용자와 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
       </div>
       <div class="row" style="justify-content:flex-end">
-        <button class="primary" onclick="createAuthorizedUser()">회원 등록</button>
+        <button class="primary" onclick="createAuthorizedUser()">이용자 등록</button>
       </div>
       <div class="muted">
         시간제한 미지정은 자유 예약입니다. 추가예약 OFF는 예약시간이 끝난 뒤 지정된 시간만큼 다시 예약할 수 있고,
@@ -667,7 +667,7 @@
 
   <div id="academyAdminNoticeModal" class="modal-backdrop">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="academyAdminNoticeTitle">
-      <h2 id="academyAdminNoticeTitle">학원 공지</h2>
+      <h2 id="academyAdminNoticeTitle">기관 공지</h2>
       <div id="academyAdminNoticeText" style="white-space:pre-wrap;line-height:1.7;margin-top:12px"></div>
       <div class="modal-actions">
         <button type="button" class="primary" onclick="closeAcademyAdminNotice()">닫기</button>
@@ -776,7 +776,7 @@
 
   <div id="memberEditModal" class="modal-backdrop" onclick="if(event.target===this) closeMemberEditor()">
     <div class="modal-card">
-      <h2>회원 수정</h2>
+      <h2>이용자 수정</h2>
       <input id="editUserId" type="hidden">
       <div class="field main-admin-only">
         <label class="muted">이름</label>
@@ -804,7 +804,7 @@
           예약 불가
         </label>
       </div>
-      <div id="editUserBookingBlockNote" class="booking-block-note main-admin-only" role="status" hidden>기존 예약은 유지됩니다. 차단 중에는 원생과 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
+      <div id="editUserBookingBlockNote" class="booking-block-note main-admin-only" role="status" hidden>기존 예약은 유지됩니다. 차단 중에는 이용자와 관리자 모두 새 예약을 등록하거나 기존 예약을 변경할 수 없습니다.</div>
       <div class="modal-actions">
         <button type="button" onclick="closeMemberEditor()">취소</button>
         <button type="button" class="primary" onclick="saveMemberEdit()">수정 저장</button>
@@ -815,13 +815,13 @@
   <div id="memberReservationModal" class="modal-backdrop" onclick="if(event.target===this) closeMemberReservation()">
     <div class="modal-card">
       <div class="member-card-head">
-        <h2>회원 예약</h2>
+        <h2>이용자 예약</h2>
         <button type="button" onclick="closeMemberReservation()">닫기</button>
       </div>
       <input id="memberReservationUserId" type="hidden">
 
       <div class="member-booking-summary">
-        <strong id="memberReservationMemberName">회원</strong>
+        <strong id="memberReservationMemberName">이용자</strong>
         <div id="memberReservationPolicyText" class="member-booking-policy"></div>
       </div>
 
@@ -834,7 +834,7 @@
         <select id="memberReservationRoom" onchange="clearMemberReservationHours(); renderMemberReservationHours()"></select>
       </div>
 
-      <div class="muted" style="margin-top:10px">예약할 시간을 연속으로 선택해 주세요. 회원 제한보다 적은 시간은 그대로 예약할 수 있습니다.</div>
+      <div class="muted" style="margin-top:10px">예약할 시간을 연속으로 선택해 주세요. 이용자의 예약시간 제한 이내라면 추가 승인 없이 예약할 수 있습니다.</div>
       <div id="memberReservationHours" class="hour-grid"></div>
       <div id="memberReservationSelectedText" class="muted">선택된 시간이 없습니다.</div>
 
@@ -842,7 +842,7 @@
       <div id="memberReservationPasswordWrap" class="field member-booking-password">
         <label class="muted">관리자 비밀번호 · 제한 초과 추가시간 승인</label>
         <input id="memberReservationAdminPassword" type="password" autocomplete="current-password" placeholder="관리자 비밀번호">
-        <div class="muted" style="margin-top:5px">비밀번호 승인은 이번 예약에만 적용되며 회원의 기본 시간제한은 변경하지 않습니다.</div>
+        <div class="muted" style="margin-top:5px">비밀번호 승인은 이번 예약에만 적용되며 이용자의 기본 시간제한은 변경하지 않습니다.</div>
       </div>
 
       <div class="modal-actions">
@@ -1003,7 +1003,7 @@
       <div class="status-toolbar">
         <div>
           <h2 style="margin-bottom:4px">연습일지체크</h2>
-          <div class="muted">학생을 누르면 최신 날짜부터 연습내역이 아래로 표시됩니다.</div>
+          <div class="muted">이용자를 선택하면 최근 연습 내역부터 표시됩니다.</div>
         </div>
         <button type="button" onclick="loadPracticeSelectedUser()">새로고침</button>
       </div>
@@ -1014,10 +1014,10 @@
           <option value="">전체</option>
         </select>
       </div>
-      <input id="practiceMemberSearch" class="grow" placeholder="학생 이름 또는 전화번호 검색" oninput="renderPracticeMembers()" style="width:100%">
+      <input id="practiceMemberSearch" class="grow" placeholder="이용자 이름 또는 전화번호 검색" oninput="renderPracticeMembers()" style="width:100%">
       <div id="practiceMemberList" class="practice-member-list"></div>
 
-      <div id="practiceSelectedEmpty" class="practice-empty">학생을 선택하면 연습일지가 아래에 표시됩니다.</div>
+      <div id="practiceSelectedEmpty" class="practice-empty">이용자를 선택하면 연습일지가 아래에 표시됩니다.</div>
       <div id="practiceSelectedPanel" style="display:none">
         <div class="member-card-head">
           <div>
@@ -1103,7 +1103,7 @@
       <div class="row"><input id="subAdminPassword" type="password" class="grow" placeholder="서브관리자 비밀번호 (4자 이상)"></div>
       <div class="row"><input id="subAdminPasswordConfirm" type="password" class="grow" placeholder="서브관리자 비밀번호 확인"></div>
       <button class="primary" onclick="saveSubAdminPassword()">등록 / 변경</button>
-      <div class="muted" style="margin-top:10px">서브관리자는 회원관리, 예약현황, 연습실 현황, 이용현황, 연습일지체크만 사용할 수 있습니다.</div>
+      <div class="muted" style="margin-top:10px">서브관리자는 이용자 관리, 예약현황, 연습실 현황, 이용현황, 연습일지체크만 사용할 수 있습니다.</div>
     </section>
   </section>
 
@@ -1120,7 +1120,7 @@
   <section id="tab-backup" class="tab-panel main-admin-only">
     <section class="card">
       <h2>백업/복원</h2>
-      <div class="muted">현재 로그인한 학원의 회원, 카테고리, 연습실, 운영시간, 예약, 예약불가, 연습일지 등 운영데이터만 ZIP으로 백업합니다. 학원명, 활성상태, 최초 관리자 정보와 관리자 비밀번호는 포함하지 않습니다.</div>
+      <div class="muted">현재 로그인한 기관의 이용자, 카테고리, 연습실, 운영시간, 예약, 예약불가, 연습일지 등 운영데이터만 ZIP으로 백업합니다. 기관명, 활성상태, 최초 관리자 정보와 관리자 비밀번호는 포함하지 않습니다.</div>
       <div class="backup-actions">
         <button type="button" class="primary" onclick="downloadOperationalBackup()">ZIP 백업</button>
         <button type="button" onclick="startOperationalRestore()">ZIP 복원</button>
@@ -1128,7 +1128,7 @@
       <input id="restoreBackupFile" type="file" accept=".zip,application/zip" style="display:none" onchange="prepareOperationalRestore()">
       <div id="restoreBackupReady" class="card" style="display:none;margin-top:14px;padding:14px">
         <strong id="restoreBackupFileName"></strong>
-        <div class="muted" style="margin-top:6px">복원하면 현재 학원의 운영데이터가 삭제되고 선택한 ZIP 내용으로 교체됩니다. 학원명과 관리자 로그인 정보는 유지됩니다.</div>
+        <div class="muted" style="margin-top:6px">복원하면 현재 기관의 운영데이터가 삭제되고 선택한 ZIP 내용으로 교체됩니다. 기관명과 관리자 로그인 정보는 유지됩니다.</div>
         <div class="backup-actions">
           <button type="button" onclick="cancelOperationalRestore()">취소</button>
           <button type="button" class="danger" onclick="confirmOperationalRestore()">복원 확인</button>
@@ -1422,7 +1422,7 @@ async function maybeShowAdminLoginNotice() {
     history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
   } catch (_) {}
 
-  // 긴급공지와 학원별 공지는 일반공지의 '오늘 하루 보지 않기'와 무관하다.
+  // 긴급공지와 기관별 공지는 일반공지의 '오늘 하루 보지 않기'와 무관하다.
   const emergencyNotice = await fetchAdminNoticeText('/api/admin/emergency-notice');
   const academyNotice = await fetchAdminNoticeText('/api/admin/academy-notice');
 
@@ -2195,7 +2195,7 @@ async function renameMemberCategory(id, current) {
 }
 
 async function deleteMemberCategory(id, name) {
-  if (!confirm(name+' 카테고리를 삭제할까요?\n해당 회원은 미지정으로 변경됩니다.')) return;
+  if (!confirm(name+' 카테고리를 삭제할까요?\n해당 이용자의 카테고리가 미지정으로 변경됩니다.')) return;
   try {
     await api('/api/admin/categories/'+id, {method:'DELETE'});
     await loadMemberCategories();
@@ -2451,7 +2451,7 @@ function updateMemberReservationPolicyUI() {
   const warning = document.getElementById('memberReservationWarning');
   const passwordWrap = document.getElementById('memberReservationPasswordWrap');
   if (needsPassword) {
-    warning.textContent = '회원에게 설정된 예약시간을 초과합니다. 관리자 비밀번호를 입력하면 이번 예약에 한해 추가시간을 승인할 수 있습니다.';
+    warning.textContent = '이용자에게 설정된 예약시간을 초과합니다. 관리자 비밀번호를 입력하면 이번 예약에 한해 추가시간을 승인할 수 있습니다.';
     warning.classList.add('active');
     passwordWrap.classList.add('active');
   } else {
@@ -2518,7 +2518,7 @@ function renderMemberReservationHours() {
 
 function openMemberReservation(id) {
   const user = authorizedUserRows.find(u => u.id === id);
-  if (!user) return alert('회원 정보를 찾을 수 없습니다.');
+  if (!user) return alert('이용자 정보를 찾을 수 없습니다.');
   if (user.booking_blocked) return alert(bookingBlockedMessage);
   memberReservationCurrentUser = user;
   selectedMemberReservationHours.clear();
@@ -2548,7 +2548,7 @@ function closeMemberReservation() {
 
 async function submitMemberReservation() {
   const user = memberReservationCurrentUser;
-  if (!user) return alert('회원 정보를 찾을 수 없습니다.');
+  if (!user) return alert('이용자 정보를 찾을 수 없습니다.');
   const dateKey = document.getElementById('memberReservationDate').value;
   const roomId = Number(document.getElementById('memberReservationRoom').value);
   const hours = Array.from(selectedMemberReservationHours).sort((a,b)=>a-b);
@@ -2576,7 +2576,7 @@ async function submitMemberReservation() {
     });
     closeMemberReservation();
     await loadAll();
-    alert(`${user.name} 회원 예약이 등록되었습니다.`);
+    alert(`${user.name} 님의 예약이 등록되었습니다.`);
   } catch(e) {
     alert(e.message);
   }
@@ -2584,7 +2584,7 @@ async function submitMemberReservation() {
 
 function openMemberEditor(id) {
   const row = authorizedUserRows.find(u => u.id === id);
-  if (!row) return alert('회원 정보를 찾을 수 없습니다.');
+  if (!row) return alert('이용자 정보를 찾을 수 없습니다.');
 
   document.getElementById('editUserId').value = row.id;
   document.getElementById('editUserName').value = row.name || '';
@@ -2669,7 +2669,7 @@ function renderAuthorizedUsers() {
 
   const emptyMessage = (keyword || categoryFilter)
     ? '검색 결과가 없습니다.'
-    : '등록된 원생/강사가 없습니다.';
+    : '등록된 이용자가 없습니다.';
 
   document.getElementById('authorizedUsers').innerHTML = users.map(u=>`
     <tr>
@@ -2822,11 +2822,11 @@ function changeAdminPracticeCreateMode() {
   document.getElementById('practiceCreateReservationFields').classList.toggle('hidden', isManual);
   document.getElementById('practiceCreateHelp').textContent = isManual
     ? '관리자가 날짜와 시간을 직접 지정해 연습일지를 등록합니다.'
-    : '종료된 예약에 등록하면 학생 앱의 해당 미작성 안내가 사라집니다.';
+    : '종료된 예약에 일지를 등록하면 이용자 앱에서 해당 예약의 미작성 안내가 사라집니다.';
 }
 
 function openAdminPracticeJournalCreate() {
-  if (!practiceSelectedUserId) return alert('학생을 먼저 선택해 주세요.');
+  if (!practiceSelectedUserId) return alert('이용자를 먼저 선택해 주세요.');
 
   const mode = document.getElementById('practiceCreateMode');
   const reservationOption = mode.querySelector('option[value="reservation"]');
@@ -2940,7 +2940,7 @@ async function downloadOperationalBackup() {
 }
 
 function startOperationalRestore() {
-  const warning = '복원하면 현재 학원의 기존 운영데이터가 삭제되고 백업 데이터로 교체됩니다.\n\n학원명, 최초 관리자 정보, 관리자 비밀번호는 유지됩니다.\n\n계속하시겠습니까?';
+  const warning = '복원하면 현재 기관의 기존 운영데이터가 삭제되고 백업 데이터로 교체됩니다.\n\n기관명, 최초 관리자 정보, 관리자 비밀번호는 유지됩니다.\n\n계속하시겠습니까?';
   if (!confirm(warning)) return;
   const input = document.getElementById('restoreBackupFile');
   input.value = '';
