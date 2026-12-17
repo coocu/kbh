@@ -7,6 +7,7 @@ import zipfile
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from dateutil.relativedelta import relativedelta
@@ -18,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from auth_adapter import AuthNotConfigured, verify_license_key
 from db import Base, SessionLocal, engine
@@ -70,6 +71,25 @@ from security import (
 
 class MemberCategoryOrderPayload(BaseModel):
     category_ids: list[int]
+
+
+MemberBatchId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
+
+
+class MemberBulkPayload(BaseModel, extra="forbid"):
+    action: Literal["move", "delete"]
+    user_ids: list[MemberBatchId] = Field(min_length=1)
+    category_id: MemberBatchId | None = None
+
+    @model_validator(mode="after")
+    def validate_selection(self):
+        if len(set(self.user_ids)) != len(self.user_ids):
+            raise ValueError("선택한 이용자가 중복되었습니다.")
+        if self.action == "move" and "category_id" not in self.model_fields_set:
+            raise ValueError("이동할 카테고리 또는 미지정을 선택해 주세요.")
+        if self.action == "delete" and "category_id" in self.model_fields_set:
+            raise ValueError("삭제할 때는 카테고리를 지정할 수 없습니다.")
+        return self
 
 
 class RoomOrderPayload(BaseModel):
@@ -483,6 +503,7 @@ def room_dict(room: Room, schedule: RoomSchedule | None = None) -> dict:
     return {
         "id": room.id,
         "name": room.name,
+        "allow_concurrent_booking": bool(room.allow_concurrent_booking),
         "is_paused": room.is_paused,
         "pause_reason": room.pause_reason,
         "open_hour": open_hour,
@@ -795,6 +816,25 @@ def _schedule_blocks_for_range(
     return rows
 
 
+def _has_room_conflict(
+    db: Session, room: Room, start: datetime, end: datetime,
+    nickname: str, phone_last4: str, exclude_reservation_id: str | None = None,
+) -> bool:
+    """연습실 행을 잠근 뒤 검사한다. 동시 예약을 허용해도 본인 예약은 겹칠 수 없다."""
+    stmt = select(Reservation.id).where(
+        Reservation.academy_id == room.academy_id,
+        Reservation.room_id == room.id,
+        Reservation.cancelled_at.is_(None),
+        Reservation.start_at < end,
+        Reservation.end_at > start,
+    )
+    if room.allow_concurrent_booking:
+        stmt = stmt.where(Reservation.nickname == nickname, Reservation.phone_last4 == phone_last4)
+    if exclude_reservation_id is not None:
+        stmt = stmt.where(Reservation.id != exclude_reservation_id)
+    return db.scalar(stmt.limit(1)) is not None
+
+
 def _member_reserved_hours_for_day(
     db: Session,
     user: AuthorizedUser,
@@ -829,9 +869,9 @@ BOOKING_BLOCKED_MESSAGE = "현재 예약이 제한된 이용자입니다."
 TICKET_TIMEZONE = ZoneInfo("Asia/Seoul")
 
 
-def _begin_ticket_action(db: Session) -> None:
-    # PostgreSQL에서는 이용자 행을 잠근다. FOR UPDATE가 없는 로컬 SQLite도
-    # 마지막 한 장을 동시에 두 요청이 쓰지 못하도록 조회 전에 쓰기 잠금을 잡는다.
+def _begin_member_write(db: Session) -> None:
+    # PostgreSQL은 대상 행을 잠근다. FOR UPDATE가 없는 SQLite는
+    # 예약 중복과 이용권 초과 사용을 방지하기 위해 조회 전에 쓰기 잠금을 잡는다.
     if db.get_bind().dialect.name == "sqlite" and not db.in_transaction():
         db.execute(text("BEGIN IMMEDIATE"))
 
@@ -1065,6 +1105,16 @@ def _ensure_member_policy_columns() -> None:
                 connection.execute(text(
                     f"ALTER TABLE academy_member_policies ADD COLUMN {guard}{name} {definition}"
                 ))
+
+
+def _ensure_room_booking_column() -> None:
+    with engine.begin() as connection:
+        columns = inspect(connection).get_columns("academy_rooms")
+        if not any(column["name"] == "allow_concurrent_booking" for column in columns):
+            guard = "IF NOT EXISTS " if connection.dialect.name == "postgresql" else ""
+            connection.execute(text(
+                f"ALTER TABLE academy_rooms ADD COLUMN {guard}allow_concurrent_booking BOOLEAN NOT NULL DEFAULT FALSE"
+            ))
 
 
 def _ensure_room_schedule_columns() -> None:
@@ -1395,6 +1445,7 @@ async def lifespan(app: FastAPI):
     _seed_notice_settings_from_existing_files()
     _ensure_academy_location_columns()
     _ensure_member_policy_columns()
+    _ensure_room_booking_column()
     _ensure_room_schedule_columns()
     _migrate_legacy_single_academy()
 
@@ -1800,9 +1851,16 @@ def list_public_reservations(
     auth = require_app_token(request)
     academy_id = auth["academy_id"]
 
-    stmt = select(Reservation).where(
+    # 기존 앱은 반환된 모든 예약을 잠긴 시간으로 처리한다. 동시 예약 방은
+    # 본인 일정만 내려주며 관리자 전체 현황과 /my-reservations에는 영향이 없다.
+    mine = (Reservation.nickname == auth.get("name")) & (Reservation.phone_last4 == auth.get("phone_last4"))
+    stmt = select(Reservation, Room.name, mine.label("is_mine")).join(
+        Room, Room.id == Reservation.room_id
+    ).where(
         Reservation.academy_id == academy_id,
+        Room.academy_id == academy_id,
         Reservation.cancelled_at.is_(None),
+        Room.allow_concurrent_booking.is_(False) | mine,
     )
     if room_id is not None:
         stmt = stmt.where(Reservation.room_id == room_id)
@@ -1815,21 +1873,11 @@ def list_public_reservations(
             raise HTTPException(status_code=422, detail="to_at에는 시간대가 필요합니다.")
         stmt = stmt.where(Reservation.start_at < normalize_utc(to_at))
 
-    rows = db.scalars(stmt.order_by(Reservation.start_at.asc())).all()
-    room_names = {
-        row.id: row.name
-        for row in db.scalars(
-            select(Room).where(Room.academy_id == academy_id)
-        ).all()
-    }
     result = []
-    for reservation in rows:
+    for reservation, room_name, is_mine in db.execute(stmt.order_by(Reservation.start_at.asc())):
         item = public_reservation(reservation)
-        item["room_name"] = room_names.get(reservation.room_id)
-        item["is_mine"] = (
-            reservation.nickname == auth.get("name")
-            and reservation.phone_last4 == auth.get("phone_last4")
-        )
+        item["room_name"] = room_name
+        item["is_mine"] = is_mine
         result.append(item)
     return result
 
@@ -1949,7 +1997,7 @@ def create_reservation(
         raise HTTPException(status_code=409, detail="예약은 현재 시점부터 최대 3개월까지만 가능합니다.")
 
     try:
-        _begin_ticket_action(db)
+        _begin_member_write(db)
         user = _find_logged_in_user_for_update(db, auth)
         policy = _require_booking_allowed(db, user)
         used_on = _check_ticket(db, policy, "booking", now_utc())
@@ -1977,16 +2025,7 @@ def create_reservation(
         if not _is_within_room_schedule(start, end, schedule):
             raise HTTPException(status_code=409, detail=_operating_hours_error(schedule, start))
 
-        conflict_reservation = db.scalar(
-            select(Reservation).where(
-                Reservation.academy_id == academy_id,
-                Reservation.room_id == room.id,
-                Reservation.cancelled_at.is_(None),
-                Reservation.start_at < end,
-                Reservation.end_at > start,
-            )
-        )
-        if conflict_reservation:
+        if _has_room_conflict(db, room, start, end, user.name, user.phone_last4):
             raise HTTPException(status_code=409, detail="이미 예약된 시간과 겹칩니다.")
 
         conflict_block = db.scalar(
@@ -2076,6 +2115,7 @@ def update_my_reservation(
     academy_id = auth["academy_id"]
 
     try:
+        _begin_member_write(db)
         row = db.scalar(
             select(Reservation)
             .where(
@@ -2137,17 +2177,7 @@ def update_my_reservation(
         if not _is_within_room_schedule(start, end, schedule):
             raise HTTPException(status_code=409, detail=_operating_hours_error(schedule, start))
 
-        conflict_reservation = db.scalar(
-            select(Reservation).where(
-                Reservation.academy_id == academy_id,
-                Reservation.room_id == room.id,
-                Reservation.id != row.id,
-                Reservation.cancelled_at.is_(None),
-                Reservation.start_at < end,
-                Reservation.end_at > start,
-            )
-        )
-        if conflict_reservation:
+        if _has_room_conflict(db, room, start, end, row.nickname, row.phone_last4, row.id):
             raise HTTPException(status_code=409, detail="변경하려는 시간에 이미 다른 예약이 있습니다.")
 
         conflict_block = db.scalar(
@@ -2190,6 +2220,7 @@ def move_my_reservation(
     academy_id = auth["academy_id"]
 
     try:
+        _begin_member_write(db)
         reservation = db.scalar(
             select(Reservation)
             .where(
@@ -2243,20 +2274,14 @@ def move_my_reservation(
             raise HTTPException(status_code=409, detail=room.pause_reason or "해당 연습실은 현재 사용중지 상태입니다.")
 
         schedule = _get_room_schedule(db, room, create=False)
+        if current < reservation_start:
+            _enforce_member_room_booking_window(move_start, reservation_end, schedule, current)
         if not _is_within_room_schedule(move_start, reservation_end, schedule):
             raise HTTPException(status_code=409, detail=_operating_hours_error(schedule, move_start))
 
-        conflict_reservation = db.scalar(
-            select(Reservation).where(
-                Reservation.academy_id == academy_id,
-                Reservation.room_id == room.id,
-                Reservation.id != reservation.id,
-                Reservation.cancelled_at.is_(None),
-                Reservation.start_at < reservation_end,
-                Reservation.end_at > move_start,
-            )
-        )
-        if conflict_reservation:
+        if _has_room_conflict(
+            db, room, move_start, reservation_end, reservation.nickname, reservation.phone_last4, reservation.id,
+        ):
             raise HTTPException(status_code=409, detail="이동하려는 연습실에 남은 이용시간과 겹치는 예약이 있습니다.")
 
         conflict_block = db.scalar(
@@ -2270,8 +2295,8 @@ def move_my_reservation(
         if conflict_block:
             raise HTTPException(status_code=409, detail="이동하려는 연습실은 남은 이용시간 중 예약불가 시간이 있습니다.")
 
-        if current < reservation_start:
-            # 아직 시작 전: 기존 예약의 연습실만 변경.
+        if current <= reservation_start:
+            # 시작 시각과 정확히 같을 때도 이용 시간이 0인 기록을 남기지 않는다.
             reservation.room_id = room.id
             db.commit()
             db.refresh(reservation)
@@ -2316,7 +2341,7 @@ def cancel_my_reservation(
     if not reason:
         raise HTTPException(status_code=422, detail="취소 사유를 입력해 주세요.")
 
-    _begin_ticket_action(db)
+    _begin_member_write(db)
     row = db.scalar(
         select(Reservation).where(
             Reservation.id == reservation_id,
@@ -3180,21 +3205,74 @@ def admin_update_user(
     return authorized_user_dict(row, policy, category)
 
 
+def _delete_members(db: Session, academy_id: int, user_ids: list[int]) -> None:
+    # 예약과 취소 이력은 남기고 SQLite에서도 외래키의 SET NULL / CASCADE 규칙을 적용한다.
+    db.execute(update(practice_journals_table).where(
+        practice_journals_table.c.academy_id == academy_id,
+        practice_journals_table.c.user_id.in_(user_ids),
+    ).values(user_id=None))
+    db.execute(delete(manual_practice_journals_table).where(
+        manual_practice_journals_table.c.academy_id == academy_id,
+        manual_practice_journals_table.c.user_id.in_(user_ids),
+    ))
+    for model in (MemberTicketUse, MemberPolicy):
+        db.execute(delete(model).where(model.academy_id == academy_id, model.user_id.in_(user_ids)))
+    db.execute(delete(AuthorizedUser).where(
+        AuthorizedUser.academy_id == academy_id, AuthorizedUser.id.in_(user_ids),
+    ))
+
+
+def _move_members(db: Session, academy_id: int, user_ids: list[int], category_id: int | None) -> None:
+    # 기존 시간 제한, 이용권과 차단 설정은 그대로 두고 카테고리만 변경한다.
+    where = (MemberPolicy.academy_id == academy_id, MemberPolicy.user_id.in_(user_ids))
+    db.execute(update(MemberPolicy).where(*where).values(category_id=category_id, updated_at=now_utc()))
+    if category_id is not None:
+        existing = set(db.scalars(select(MemberPolicy.user_id).where(*where)))
+        db.add_all(
+            MemberPolicy(academy_id=academy_id, user_id=user_id, category_id=category_id)
+            for user_id in user_ids if user_id not in existing
+        )
+
+
+def _apply_member_batch(
+    db: Session, academy_id: int, user_ids: list[int], *, action: Literal["move", "delete"],
+    category_id: int | None = None,
+) -> None:
+    _begin_member_write(db)
+    if action == "move":
+        _validate_category_for_academy(db, academy_id, category_id)
+    # 같은 순서로 행을 잠그고 모든 대상이 해당 기관 소속인지 확인한 뒤 한 번에 커밋한다.
+    ordered = sorted(user_ids)
+    batches = [ordered[i:i+500] for i in range(0, len(ordered), 500)]
+    for ids in batches:
+        found = db.scalars(select(AuthorizedUser.id).where(
+            AuthorizedUser.academy_id == academy_id, AuthorizedUser.id.in_(ids),
+        ).order_by(AuthorizedUser.id).with_for_update()).all()
+        if len(found) != len(ids):
+            raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
+    try:
+        for ids in batches:
+            if action == "delete":
+                _delete_members(db, academy_id, ids)
+            else:
+                _move_members(db, academy_id, ids, category_id)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="이용자 또는 카테고리 정보가 변경되었습니다. 새로고침 후 다시 시도해 주세요.") from exc
+
+
+@app.post("/api/admin/users/bulk")
+def admin_bulk_users(payload: MemberBulkPayload, request: Request, db: Session = Depends(get_db)):
+    academy_id = _main_admin_academy_id(request) if payload.action == "delete" else _admin_academy_id(request)
+    _apply_member_batch(db, academy_id, payload.user_ids, action=payload.action, category_id=payload.category_id)
+    return {"ok": True, "count": len(payload.user_ids)}
+
+
 @app.delete("/api/admin/users/{user_id}")
 def admin_delete_user(user_id: int, request: Request, db: Session = Depends(get_db)):
     academy_id = _main_admin_academy_id(request)
-    row = db.scalar(
-        select(AuthorizedUser).where(
-            AuthorizedUser.id == user_id,
-            AuthorizedUser.academy_id == academy_id,
-        )
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="등록된 이용자를 찾을 수 없습니다.")
-    db.execute(delete(MemberTicketUse).where(MemberTicketUse.user_id == row.id))
-    db.execute(delete(MemberPolicy).where(MemberPolicy.user_id == row.id))
-    db.delete(row)
-    db.commit()
+    _apply_member_batch(db, academy_id, [user_id], action="delete")
     return {"ok": True}
 
 
@@ -3217,6 +3295,7 @@ def admin_create_member_reservation(
         raise HTTPException(status_code=409, detail="예약은 현재 시점부터 최대 3개월까지만 가능합니다.")
 
     try:
+        _begin_member_write(db)
         user = db.scalar(
             select(AuthorizedUser)
             .where(
@@ -3272,16 +3351,7 @@ def admin_create_member_reservation(
         if not _is_within_room_schedule(start, end, schedule):
             raise HTTPException(status_code=409, detail=_operating_hours_error(schedule, start))
 
-        conflict_reservation = db.scalar(
-            select(Reservation).where(
-                Reservation.academy_id == academy_id,
-                Reservation.room_id == room.id,
-                Reservation.cancelled_at.is_(None),
-                Reservation.start_at < end,
-                Reservation.end_at > start,
-            )
-        )
-        if conflict_reservation:
+        if _has_room_conflict(db, room, start, end, user.name, user.phone_last4):
             raise HTTPException(status_code=409, detail="이미 예약된 시간과 겹칩니다.")
 
         conflict_block = db.scalar(
@@ -3678,6 +3748,8 @@ def _validate_operational_backup(payload: dict) -> dict:
     for row in rooms:
         if not str(row.get("name", "")).strip():
             raise HTTPException(status_code=422, detail="백업 파일의 연습실 이름이 올바르지 않습니다.")
+        if not isinstance(row.get("allow_concurrent_booking", False), bool):
+            raise HTTPException(status_code=422, detail="백업 파일의 동시 예약 설정이 올바르지 않습니다.")
         _backup_datetime(row.get("created_at"), "연습실 생성일")
         _backup_datetime(row.get("updated_at"), "연습실 수정일")
 
@@ -3800,6 +3872,7 @@ def _build_operational_backup(db: Session, academy_id: int) -> dict:
                 {
                     "source_id": row.id,
                     "name": row.name,
+                    "allow_concurrent_booking": bool(row.allow_concurrent_booking),
                     "is_paused": bool(row.is_paused),
                     "pause_reason": row.pause_reason,
                     "is_deleted": bool(row.is_deleted),
@@ -3996,6 +4069,7 @@ async def admin_restore_backup(
             row = Room(
                 academy_id=academy_id,
                 name=str(source["name"]).strip(),
+                allow_concurrent_booking=source.get("allow_concurrent_booking", False),
                 is_paused=bool(source.get("is_paused", False)),
                 pause_reason=source.get("pause_reason"),
                 is_deleted=bool(source.get("is_deleted", False)),
@@ -4204,6 +4278,7 @@ def admin_create_room(payload: RoomCreate, request: Request, db: Session = Depen
         if existing.is_deleted:
             existing.is_deleted = False
             existing.is_paused = False
+            existing.allow_concurrent_booking = payload.allow_concurrent_booking
             existing.pause_reason = None
             schedule = _get_room_schedule(db, existing, create=True)
             schedule.open_hour = payload.open_hour
@@ -4219,7 +4294,7 @@ def admin_create_room(payload: RoomCreate, request: Request, db: Session = Depen
             return room_dict(existing, schedule)
         raise HTTPException(status_code=409, detail="이미 같은 이름의 연습실이 있습니다.")
 
-    room = Room(academy_id=academy_id, name=name)
+    room = Room(academy_id=academy_id, name=name, allow_concurrent_booking=payload.allow_concurrent_booking)
     db.add(room)
     try:
         db.flush()
@@ -4256,13 +4331,15 @@ def admin_update_room(
             Room.id == room_id,
             Room.academy_id == academy_id,
             Room.is_deleted.is_(False),
-        )
+        ).with_for_update()
     )
     if room is None:
         raise HTTPException(status_code=404, detail="연습실을 찾을 수 없습니다.")
 
     if payload.name is not None:
         room.name = payload.name.strip()
+    if payload.allow_concurrent_booking is not None:
+        room.allow_concurrent_booking = payload.allow_concurrent_booking
     if payload.is_paused is not None:
         room.is_paused = payload.is_paused
     if payload.pause_reason is not None or payload.is_paused is False:
@@ -4341,6 +4418,7 @@ def admin_update_reservation(
     academy_id = _admin_academy_id(request)
 
     try:
+        _begin_member_write(db)
         row = db.scalar(
             select(Reservation)
             .where(
@@ -4385,17 +4463,7 @@ def admin_update_reservation(
         if not _is_within_room_schedule(start, end, schedule):
             raise HTTPException(status_code=409, detail=_operating_hours_error(schedule, start))
 
-        conflict_reservation = db.scalar(
-            select(Reservation).where(
-                Reservation.academy_id == academy_id,
-                Reservation.room_id == room.id,
-                Reservation.id != row.id,
-                Reservation.cancelled_at.is_(None),
-                Reservation.start_at < end,
-                Reservation.end_at > start,
-            )
-        )
-        if conflict_reservation:
+        if _has_room_conflict(db, room, start, end, row.nickname, row.phone_last4, row.id):
             raise HTTPException(status_code=409, detail="수정하려는 시간에 다른 예약이 있습니다.")
 
         conflict_block = db.scalar(

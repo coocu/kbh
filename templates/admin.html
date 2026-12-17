@@ -55,6 +55,25 @@
     th { background:var(--gray-bg); color:#344960; font-weight:700; white-space:nowrap; }
     tbody tr:hover { background:var(--subtle); }
     .member-table { min-width:760px; }
+    .member-selection {
+      display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+      padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--subtle);
+    }
+    .member-selection .inline-check, .member-choice { cursor:pointer; font-weight:600; }
+    .member-choice { display:flex; align-items:center; gap:9px; min-height:40px; overflow-wrap:anywhere; }
+    .member-selection .inline-check { font-size:15px; }
+    #memberSelectionCount { color:var(--blue-hover); font-weight:600; font-size:14px; }
+    .member-bulk-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-left:auto; }
+    .member-bulk-actions button { font-size:14px; }
+    .member-table tbody tr:has(.member-choice input:checked) { background:var(--blue-bg); }
+    .bulk-member-list {
+      list-style:none; padding:0 12px; margin:12px 0; background:var(--subtle); border-radius:12px;
+      max-height:min(32vh,240px); overflow:auto; overscroll-behavior:contain;
+    }
+    .bulk-member-list li { padding:8px 0; overflow-wrap:anywhere; }
+    .bulk-member-list li + li { border-top:1px solid var(--line); }
+    .bulk-member-list .muted { margin-left:8px; }
+    #memberBulkError, #memberDeleteWarning { color:var(--red); font-size:14px; margin-top:10px; word-break:keep-all; }
     .reservation-table { min-width:850px; }
     td.actions { width:1%; white-space:nowrap; }
     .mobile-actions button { min-width:54px; }
@@ -64,6 +83,7 @@
     }
     .badge[data-status] { white-space:nowrap; }
     .category-pill, .badge[data-status="사용중"] { background:var(--green-bg); color:var(--green); }
+    .member-table .category-pill { overflow-wrap:anywhere; }
     .badge[data-status="취소됨"], .badge[data-status="예약 불가"] { background:var(--red-bg); color:var(--red); }
     .badge[data-status="사용종료"] { background:var(--gray-bg); color:var(--muted); }
     .badge[data-status="이용중 종료"] { background:var(--amber-bg); color:var(--amber); }
@@ -173,7 +193,9 @@
     .category-sort-hint { margin:8px 0 2px; font-size:14px; }
     #memberCategories strong { min-width:0; flex:1; overflow-wrap:anywhere; }
     .category-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; }
-    .category-actions button { min-width:52px; padding:8px 5px; font-size:14px; }
+    .category-actions button { min-width:52px; padding:8px 5px; font-size:14px; white-space:nowrap; }
+    .category-rename-form { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) auto; }
+    .category-rename-form label { grid-column:1 / -1; font-weight:700; }
     .category-order-buttons { display:contents; }
     .member-card-head {
       display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;
@@ -325,6 +347,13 @@
       background:var(--red-bg); color:var(--red); border-color:#cc6976;
     }
     .room-hour.reserved::before, .legend-reserved::before { background:currentColor; border-radius:2px; }
+    .room-hour.shared, .legend-shared {
+      background:var(--blue-bg); color:var(--blue-hover); border-color:var(--blue);
+    }
+    .room-hour.shared::before, .legend-shared::before {
+      background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,
+                 linear-gradient(currentColor,currentColor) center/2px 100% no-repeat;
+    }
     .room-hour.blocked, .legend-blocked {
       background:var(--gray-bg); color:var(--muted); border-color:#98a7ba;
     }
@@ -543,7 +572,10 @@
     @media (max-width:480px) {
       header { flex-wrap:wrap; }
       .member-card-head { flex-wrap:wrap; }
+      .member-bulk-actions { width:100%; }
+      .category-rename-form { grid-template-columns:minmax(0,1fr); }
       #memberCategories .room > .row { display:grid; grid-template-columns:minmax(0,1fr); }
+      .category-actions button { padding-inline:2px; min-width:0; }
       .tab-order-row { padding:8px; gap:6px; }
       .admin-tabs { scrollbar-width:thin; }
     }
@@ -592,11 +624,17 @@
           </label>
           <button class="primary" onclick="createRoom()">추가</button>
         </div>
-        <div class="row" style="margin-top:8px">
+        <div class="booking-options">
+          <label class="inline-check">
+            <input id="newRoomAllowConcurrent" type="checkbox">
+            동시 예약 허용
+          </label>
           <label class="inline-check">
             <input id="newRoomAdvanceEnabled" type="checkbox" onchange="syncNewRoomAdvanceFields()">
             사전예약 설정
           </label>
+        </div>
+        <div class="row">
           <label class="muted">예약 오픈
             <input id="newRoomAdvanceOpenHour" type="number" min="0" max="23" value="20" disabled>
           </label>
@@ -605,7 +643,8 @@
           </label>
         </div>
         <div class="muted">시간은 1시간 단위입니다. 24는 다음 날 00:00을 뜻합니다.</div>
-        <div class="muted">사전예약을 켜면 지정 시각부터 다음 날 이후의 예약이 열립니다. 당일 예약과 사전예약 모두 예약권이 필요합니다.</div>
+        <div class="muted">동시 예약을 켜면 다른 이용자도 같은 시간에 이 연습실을 예약할 수 있습니다.</div>
+        <div class="muted">사전예약은 지정 시각부터 열립니다. ‘추가기능 사용’을 켠 이용자만 예약권이 필요합니다.</div>
         <div id="rooms"></div>
       </section>
 
@@ -681,11 +720,11 @@
       <div id="newMemberLimitsSaved" class="member-limits-saved" role="status" hidden>이용자 등록 시 추가기능 설정이 저장됩니다.</div>
       <div class="muted">
         예약권·취소권을 설정하려면 ‘추가기능 사용’을 체크하세요.
-        ‘추가예약 가능’을 체크하면 기존 예약이 끝나기 전에도 추가로 예약할 수 있습니다.
+        ‘추가예약 가능’을 켜면 예약 한 건마다, 끄면 하루 예약 합계에 시간 제한을 적용합니다.
       </div>
 
       <div class="row" style="margin-top:12px">
-        <select id="authorizedUserCategoryFilter" onchange="renderAuthorizedUsers()">
+        <select id="authorizedUserCategoryFilter" aria-label="이용자 카테고리" onchange="renderAuthorizedUsers()">
           <option value="">전체 카테고리</option>
         </select>
         <input
@@ -695,6 +734,17 @@
           autocomplete="off"
           oninput="renderAuthorizedUsers()"
         >
+      </div>
+      <div class="member-selection">
+        <label class="inline-check">
+          <input type="checkbox" id="memberSelectAll" disabled onchange="selectAllMembers(this.checked)" aria-controls="authorizedUsers">
+          전체 선택
+        </label>
+        <span id="memberSelectionCount" role="status"></span>
+        <div class="member-bulk-actions">
+          <button type="button" id="memberMoveSelected" class="secondary" disabled onclick="openMemberBulk('move')">카테고리 이동</button>
+          {% if admin_role == 'admin' %}<button type="button" id="memberDeleteSelected" class="danger" disabled onclick="openMemberBulk('delete')">선택 삭제</button>{% endif %}
+        </div>
       </div>
       <div class="scroll" style="margin-top:6px">
         <table class="member-table">
@@ -766,6 +816,13 @@
       <div class="muted" style="margin-top:8px">운영시간은 1시간 단위이며, 24:00은 다음 날 00:00을 의미합니다.</div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <label class="inline-check">
+          <input id="editRoomAllowConcurrent" type="checkbox">
+          동시 예약 허용
+        </label>
+        <div class="muted">다른 이용자도 같은 시간에 이 연습실을 예약할 수 있습니다. 꺼도 기존 예약은 유지됩니다.</div>
+      </div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <label class="inline-check">
           <input id="editRoomAdvanceEnabled" type="checkbox" onchange="syncEditRoomAdvanceFields()">
           사전예약 설정
         </label>
@@ -779,7 +836,7 @@
             <input id="editRoomAdvanceDays" type="number" min="1" max="90" value="3">
           </div>
         </div>
-        <div class="muted" style="margin-top:8px">20:00 / 3일로 설정하면 매일 20:00부터 다음 날 이후 3일치 예약이 열립니다. 당일 예약은 오픈시간과 관계없이 예약권으로 이용합니다.</div>
+        <div class="muted" style="margin-top:8px">20:00 / 3일로 설정하면 매일 20:00부터 다음 날 이후 3일치 예약이 열립니다. 당일 예약은 오픈시간과 관계없이 가능합니다.</div>
       </div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div style="font-weight:700">운영일</div>
@@ -821,16 +878,34 @@
         <h2>카테고리 관리</h2>
         <div class="row">
           <button type="button" onclick="closeCategoryManager()">닫기</button>
-          {% if admin_role == 'admin' %}<button type="button" class="primary" onclick="saveMemberCategoryOrder()">저장</button>{% endif %}
+          {% if admin_role == 'admin' %}<button type="button" class="primary" onclick="saveMemberCategoryOrder()">순서 저장</button>{% endif %}
         </div>
       </div>
       <div class="row">
-        <input id="categoryName" class="grow" placeholder="예: 취미반, 입시반">
+        <input id="categoryName" class="grow" placeholder="예: 취미반, 입시반" maxlength="60" aria-label="새 카테고리 이름">
         <button class="primary" onclick="createMemberCategory()">추가</button>
       </div>
       {% if admin_role == 'admin' %}<div class="muted category-sort-hint">▲ / ▼ 버튼을 눌러 카테고리 순서를 변경할 수 있습니다.</div>{% endif %}
       <div id="memberCategories"></div>
     </div>
+  </div>
+
+  <div id="memberBulkModal" class="modal-backdrop" onclick="if(event.target===this) closeMemberBulk()" onkeydown="if(event.key==='Escape') closeMemberBulk()">
+    <form id="memberBulkForm" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="memberBulkTitle"
+          onsubmit="event.preventDefault(); submitMemberBulk()">
+      <h2 id="memberBulkTitle"></h2>
+      <ul id="memberBulkList" class="bulk-member-list"></ul>
+      <div class="field" id="memberMoveField">
+        <label for="memberMoveTarget">이동할 카테고리</label>
+        <select id="memberMoveTarget" required></select>
+      </div>
+      <div id="memberDeleteWarning" hidden>예약·취소 기록과 예약에 연결된 연습일지는 남습니다. 이용자 계정, 개인 설정, 이용권 사용 내역과 직접 등록한 연습일지는 삭제됩니다.</div>
+      <div id="memberBulkError" role="alert" hidden></div>
+      <div class="modal-actions">
+        <button id="memberBulkCancel" type="button" onclick="closeMemberBulk()">취소</button>
+        <button id="memberBulkConfirm" type="submit" class="primary"></button>
+      </div>
+    </form>
   </div>
 
   <div id="memberEditModal" class="modal-backdrop" onclick="if(event.target===this) closeMemberEditor()">
@@ -1055,6 +1130,7 @@
       <div class="status-legend" style="margin-top:12px">
         <div class="legend-item"><span class="legend-dot legend-available"></span>예약 가능</div>
         <div class="legend-item"><span class="legend-dot legend-reserved"></span>예약됨</div>
+        <div class="legend-item" id="sharedRoomLegend" style="display:none"><span class="legend-dot legend-shared"></span>예약됨 · 동시 예약 가능</div>
         <div class="legend-item"><span class="legend-dot legend-blocked"></span>운영외/예약불가/지난시간</div>
       </div>
 
@@ -1265,6 +1341,8 @@ let rooms = [];
 let reservationRows = [];
 let reservationRoomMap = {};
 let authorizedUserRows = [];
+const selectedMembers = new Map();
+let pendingMemberBulk = null;
 let memberCategories = [];
 let pendingMemberCategories = [];
 let pendingRoomOrder = [];
@@ -1739,6 +1817,14 @@ function ensureStatusDefaults() {
   syncStatusPickerLabels();
 }
 
+// SQLite에서 시간대 표시 없이 반환한 예약·차단 시각도 서버에서는 UTC다.
+function normalizeBookingTimes(row) {
+  for (const key of ['start_at', 'end_at']) {
+    if (row[key] && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(row[key])) row[key] += 'Z';
+  }
+  return row;
+}
+
 function isoOverlapsHour(startISO, endISO, dateKey, hour) {
   const start = new Date(startISO);
   const end = new Date(endISO);
@@ -1773,13 +1859,15 @@ function roomHourState(room, dateKey, hour) {
     r.status !== '취소됨' &&
     isoOverlapsHour(r.start_at, r.end_at, dateKey, hour)
   );
-  if (reserved) return 'reserved';
+  if (reserved && !room.allow_concurrent_booking) return 'reserved';
 
   const now = new Date();
-  if (dateKey < localTodayKey()) return 'blocked';
-  if (dateKey === localTodayKey() && hour < now.getHours()) return 'blocked';
+  const today = localTodayKey();
+  if (dateKey < today || (dateKey === today && hour < now.getHours())) {
+    return reserved ? 'reserved' : 'blocked';
+  }
 
-  return 'available';
+  return reserved ? 'shared' : 'available';
 }
 
 function roomReservationCount(roomId, dateKey) {
@@ -1805,6 +1893,7 @@ function renderRoomStatus() {
   if (!input || !container) return;
 
   const dateKey = input.value || localTodayKey();
+  document.getElementById('sharedRoomLegend').style.display = rooms.some(room => room.allow_concurrent_booking) ? '' : 'none';
 
   container.innerHTML = rooms.map(room => {
     const openHour = room.open_hour ?? 0;
@@ -1823,8 +1912,8 @@ function renderRoomStatus() {
     const hourHtml = hours.length
       ? hours.map(hour => {
           const state = roomHourState(room, dateKey, hour);
-          const label = state === 'available' ? '예약 가능' : state === 'reserved' ? '예약됨' : '예약불가';
-          return `<div class="room-hour ${state}" title="${label}">${String(hour).padStart(2,'0')}</div>`;
+          const label = {available:'예약 가능', reserved:'예약됨', shared:'예약됨 · 동시 예약 가능', blocked:'예약불가'}[state];
+          return `<div class="room-hour ${state}" title="${label}" aria-label="${hour}시 ${label}">${String(hour).padStart(2,'0')}</div>`;
         }).join('')
       : '<div class="muted">설정된 운영시간이 없습니다.</div>';
 
@@ -1834,7 +1923,7 @@ function renderRoomStatus() {
           <div class="room-status-left">
             <div class="room-status-icon">▣</div>
             <div>
-              <div class="room-status-name">${escapeHtml(room.name)}</div>
+              <div class="room-status-name">${escapeHtml(room.name)}${room.allow_concurrent_booking ? ' <span class="badge">동시 예약 허용</span>' : ''}</div>
               <div class="room-status-summary">${summary}</div>
             </div>
           </div>
@@ -1868,10 +1957,7 @@ function reservationElapsedHours(row, monthKey) {
 }
 
 function memberForReservation(row) {
-  return authorizedUserRows.find(u =>
-    String(u.name || '') === String(row.nickname || '') &&
-    String(u.phone_last4 || '') === String(row.phone_last4 || '')
-  );
+  return authorizedUserRows.find(user => reservationMatchesUser(row, user));
 }
 
 function formatHours(hours) {
@@ -2036,7 +2122,7 @@ function openReservationEditor(id) {
 
   document.getElementById('editReservationId').value = row.id;
   document.getElementById('editReservationRoom').innerHTML =
-    rooms.map(r=>`<option value="${r.id}" ${r.id===row.room_id?'selected':''}>${escapeHtml(r.name)}</option>`).join('');
+    rooms.map(r=>`<option value="${r.id}" ${r.id===row.room_id?'selected':''}>${escapeHtml(roomBookingLabel(r))}</option>`).join('');
   document.getElementById('editReservationDate').value = localDateKey(row.start_at);
   document.getElementById('editReservationStartHour').innerHTML = reservationHourOptions(0,23,start.getHours(),false);
   document.getElementById('editReservationEndHour').innerHTML = reservationHourOptions(1,24,endHour,true);
@@ -2097,11 +2183,13 @@ async function createRoom() {
       name,
       open_hour,
       close_hour,
+      allow_concurrent_booking: document.getElementById('newRoomAllowConcurrent').checked,
       advance_booking_enabled,
       advance_booking_open_hour,
       advance_booking_days,
     })});
     document.getElementById('newRoomName').value='';
+    document.getElementById('newRoomAllowConcurrent').checked = false;
     await loadAll();
   } catch(e) { alert(e.message); }
 }
@@ -2130,6 +2218,7 @@ function openRoomEditor(id) {
   document.getElementById('editRoomName').value = room.name || '';
   document.getElementById('editRoomOpenHour').innerHTML = hourSelectOptions(0, 23, openHour);
   document.getElementById('editRoomCloseHour').innerHTML = hourSelectOptions(1, 24, closeHour);
+  document.getElementById('editRoomAllowConcurrent').checked = Boolean(room.allow_concurrent_booking);
   document.getElementById('editRoomAdvanceEnabled').checked = Boolean(room.advance_booking_enabled);
   document.getElementById('editRoomAdvanceOpenHour').innerHTML = hourSelectOptions(0, 23, room.advance_booking_open_hour ?? 20);
   document.getElementById('editRoomAdvanceDays').value = room.advance_booking_days ?? 1;
@@ -2179,6 +2268,7 @@ async function saveRoomEdit() {
         name,
         open_hour,
         close_hour,
+        allow_concurrent_booking: document.getElementById('editRoomAllowConcurrent').checked,
         advance_booking_enabled,
         advance_booking_open_hour,
         advance_booking_days,
@@ -2289,21 +2379,57 @@ async function createMemberCategory() {
   } catch(e) { alert(e.message); }
 }
 
-async function renameMemberCategory(id, current) {
-  const name = prompt('새 카테고리 이름', current);
-  if (!name || name.trim() === current) return;
-  try {
-    await api('/api/admin/categories/'+id, {
-      method:'PATCH',
-      body:JSON.stringify({name:name.trim()})
-    });
-    await loadMemberCategories();
-    await loadAuthorizedUsers();
-  } catch(e) { alert(e.message); }
+function renameMemberCategory(id) {
+  const category = memberCategories.find(c => c.id === id);
+  if (!category) return;
+  renderMemberCategoryOrderList();
+  const item = document.querySelector('#memberCategories [data-category-id="'+id+'"]');
+  item.innerHTML = `
+    <form class="category-rename-form" onsubmit="event.preventDefault(); saveMemberCategoryName(${id}, this)">
+      <label for="categoryRenameInput">카테고리 이름 변경</label>
+      <input id="categoryRenameInput" name="categoryName" maxlength="60" required autocomplete="off">
+      <div class="category-actions">
+        <button type="button" onclick="renderMemberCategoryOrderList()">취소</button>
+        <button type="submit" class="primary">변경 저장</button>
+      </div>
+    </form>`;
+  const input = document.getElementById('categoryRenameInput');
+  input.value = category.name;
+  input.focus();
+  input.select();
 }
 
-async function deleteMemberCategory(id, name) {
-  if (!confirm(name+' 카테고리를 삭제할까요?\n해당 이용자의 카테고리가 미지정으로 변경됩니다.')) return;
+async function saveMemberCategoryName(id, form) {
+  if (form.hasAttribute('aria-busy')) return;
+  const name = form.elements.categoryName.value.trim();
+  if (!name) return alert('카테고리 이름을 입력해 주세요.');
+  if (memberCategories.find(c => c.id === id)?.name === name) return renderMemberCategoryOrderList();
+  form.setAttribute('aria-busy', 'true');
+  for (const control of form.elements) control.disabled = true;
+  try {
+    const saved = await api('/api/admin/categories/'+id, {
+      method:'PATCH',
+      body:JSON.stringify({name})
+    });
+    // 이름 변경 때문에 관리자가 편집 중인 카테고리 순서가 초기화되지 않게 한다.
+    for (const list of [memberCategories, pendingMemberCategories]) {
+      const category = list.find(c => c.id === id);
+      if (category) category.name = saved.name;
+    }
+    renderMemberCategories();
+    await loadAuthorizedUsers();
+    renderUsageStatus();
+  } catch(e) {
+    alert(e.message);
+  } finally {
+    for (const control of form.elements) control.disabled = false;
+    form.removeAttribute('aria-busy');
+  }
+}
+
+async function deleteMemberCategory(id) {
+  const category = memberCategories.find(c => c.id === id);
+  if (!category || !confirm(category.name+' 카테고리를 삭제할까요?\n해당 이용자의 카테고리가 미지정으로 변경됩니다.')) return;
   try {
     await api('/api/admin/categories/'+id, {method:'DELETE'});
     await loadMemberCategories();
@@ -2347,8 +2473,8 @@ function renderMemberCategoryOrderList() {
               <button type="button" onclick="moveMemberCategory(${c.id}, -1)" ${index === 0 ? 'disabled' : ''} title="위로 이동" aria-label="${escapeHtml(c.name)} 위로 이동">▲</button>
               <button type="button" onclick="moveMemberCategory(${c.id}, 1)" ${index === rows.length - 1 ? 'disabled' : ''} title="아래로 이동" aria-label="${escapeHtml(c.name)} 아래로 이동">▼</button>
             </div>` : ''}
-          <button onclick='renameMemberCategory(${c.id}, ${JSON.stringify(c.name)})'>수정</button>
-          <button class="danger" onclick='deleteMemberCategory(${c.id}, ${JSON.stringify(c.name)})'>삭제</button>
+          <button type="button" onclick="renameMemberCategory(${c.id})">이름 변경</button>
+          <button type="button" class="danger" onclick="deleteMemberCategory(${c.id})">삭제</button>
         </div>
       </div>
     </div>`).join('') || '<div class="muted" style="margin-top:12px">등록된 카테고리가 없습니다.</div>';
@@ -2502,63 +2628,69 @@ async function createAuthorizedUser() {
   } catch(e) { alert(e.message); }
 }
 
-function localHourDate(dateKey, hour) {
-  const [year, month, day] = String(dateKey).split('-').map(Number);
-  return new Date(year, month - 1, day, hour, 0, 0, 0);
-}
-
-function memberReservationOverlap(start, end, roomId) {
+function memberReservationOverlap(start, end, room) {
   const reservationConflict = reservationRows.some(r =>
-    Number(r.room_id) === Number(roomId) &&
+    Number(r.room_id) === Number(room.id) &&
     r.status !== '취소됨' &&
+    (!room.allow_concurrent_booking || reservationMatchesUser(r, memberReservationCurrentUser)) &&
     new Date(r.start_at) < end &&
     new Date(r.end_at) > start
   );
   if (reservationConflict) return true;
 
   return blockRows.some(b =>
-    Number(b.room_id) === Number(roomId) &&
+    Number(b.room_id) === Number(room.id) &&
     new Date(b.start_at) < end &&
     new Date(b.end_at) > start
   );
 }
 
-function memberReservedRemainingHours(user) {
-  if (!user) return 0;
-  const now = new Date();
+function memberReservedHoursForDay(user) {
+  const dateKey = document.getElementById('memberReservationDate').value;
+  if (!user || !dateKey) return 0;
+  const dayStart = bookingHourDate(dateKey, 0);
+  const nextDay = bookingHourDate(dateKey, 24);
   let ms = 0;
   reservationRows.forEach(r => {
-    if (r.status === '취소됨') return;
-    if (String(r.nickname || '') !== String(user.name || '')) return;
-    if (String(r.phone_last4 || '') !== String(user.phone_last4 || '')) return;
-    const end = new Date(r.end_at);
-    if (end <= now) return;
-    const start = new Date(r.start_at) > now ? new Date(r.start_at) : now;
+    if (r.status === '취소됨' || !reservationMatchesUser(r, user)) return;
+    const start = Math.max(dayStart, new Date(r.start_at));
+    const end = Math.min(nextDay, new Date(r.end_at));
     if (end > start) ms += end - start;
   });
   return ms / 3600000;
 }
 
-function memberReservationNeedsPassword() {
+function reservationMatchesUser(row, user) {
+  return user && String(user.name || '') === String(row.nickname || '') &&
+    String(user.phone_last4 || '') === String(row.phone_last4 || '');
+}
+
+// 대리예약과 일일 한도는 기기의 시간대와 관계없이 한국시간 기준으로 계산한다.
+function bookingHourDate(dateKey, hour) {
+  return new Date(Date.parse(dateKey + 'T00:00:00+09:00') + hour * 3600000);
+}
+
+function memberReservationNeedsPassword(reservedHours) {
   const user = memberReservationCurrentUser;
   if (!user || !user.booking_limit_hours || selectedMemberReservationHours.size === 0) return false;
   const selectedHours = selectedMemberReservationHours.size;
   const limit = Number(user.booking_limit_hours);
   if (selectedHours > limit) return true;
   if (user.allow_additional_booking) return false;
-  return memberReservedRemainingHours(user) + selectedHours > limit + 1e-9;
+  return (reservedHours ?? memberReservedHoursForDay(user)) + selectedHours > limit + 1e-9;
 }
 
 function updateMemberReservationPolicyUI() {
   const user = memberReservationCurrentUser;
   if (!user) return;
-  const limit = user.booking_limit_hours ? `${user.booking_limit_hours}시간` : '시간 제한 없음';
-  const additional = user.allow_additional_booking ? '추가예약 ON' : '추가예약 OFF';
-  const reserved = memberReservedRemainingHours(user);
+  const limit = user.booking_limit_hours
+    ? `${user.allow_additional_booking ? '한 건' : '하루'} 최대 ${user.booking_limit_hours}시간`
+    : '시간 제한 없음';
+  const dailyLimit = user.booking_limit_hours && !user.allow_additional_booking;
+  const reserved = dailyLimit ? memberReservedHoursForDay(user) : 0;
   document.getElementById('memberReservationPolicyText').innerHTML = `
-    <span class="badge">기본 ${escapeHtml(limit)}</span>
-    <span class="badge">${escapeHtml(additional)}</span>
-    ${user.booking_limit_hours && !user.allow_additional_booking ? `<span class="muted">현재 남은 예약 ${reserved.toFixed(reserved % 1 ? 1 : 0)}시간</span>` : ''}`;
+    <span class="badge">${escapeHtml(limit)}</span>
+    ${dailyLimit ? `<span class="muted">선택일 예약 합계 ${formatHours(reserved)} (사용 종료 포함, 취소 제외)</span>` : ''}`;
 
   const selected = Array.from(selectedMemberReservationHours).sort((a,b)=>a-b);
   const selectedText = document.getElementById('memberReservationSelectedText');
@@ -2570,7 +2702,7 @@ function updateMemberReservationPolicyUI() {
     selectedText.textContent = `선택: ${String(start).padStart(2,'0')}:00 ~ ${String(end).padStart(2,'0')}:00 · ${selected.length}시간`;
   }
 
-  const needsPassword = memberReservationNeedsPassword();
+  const needsPassword = memberReservationNeedsPassword(reserved);
   const warning = document.getElementById('memberReservationWarning');
   const passwordWrap = document.getElementById('memberReservationPasswordWrap');
   if (needsPassword) {
@@ -2595,12 +2727,12 @@ function toggleMemberReservationHour(hour) {
   const room = rooms.find(r => r.id === roomId);
   if (!dateKey || !room) return;
 
-  const start = localHourDate(dateKey, hour);
-  const end = localHourDate(dateKey, hour + 1);
+  const start = bookingHourDate(dateKey, hour);
+  const end = bookingHourDate(dateKey, hour + 1);
   const now = new Date();
   const openHour = Number(room.open_hour ?? 0);
   const closeHour = Number(room.close_hour ?? 24);
-  if (room.is_paused || !roomOperatesOnDate(room, dateKey) || hour < openHour || hour >= closeHour || start < now || memberReservationOverlap(start, end, roomId)) return;
+  if (room.is_paused || !roomOperatesOnDate(room, dateKey) || hour < openHour || hour >= closeHour || start < now || memberReservationOverlap(start, end, room)) return;
 
   const next = new Set(selectedMemberReservationHours);
   if (next.has(hour)) next.delete(hour); else next.add(hour);
@@ -2626,11 +2758,11 @@ function renderMemberReservationHours() {
     let disabled = !dateKey || !room;
     let reserved = false;
     if (!disabled) {
-      const start = localHourDate(dateKey, hour);
-      const end = localHourDate(dateKey, hour + 1);
+      const start = bookingHourDate(dateKey, hour);
+      const end = bookingHourDate(dateKey, hour + 1);
       const openHour = Number(room.open_hour ?? 0);
       const closeHour = Number(room.close_hour ?? 24);
-      reserved = memberReservationOverlap(start, end, roomId);
+      reserved = memberReservationOverlap(start, end, room);
       disabled = room.is_paused || !roomOperatesOnDate(room, dateKey) || hour < openHour || hour >= closeHour || start < now || reserved;
     }
     const selected = selectedMemberReservationHours.has(hour);
@@ -2649,16 +2781,15 @@ function openMemberReservation(id) {
   document.getElementById('memberReservationMemberName').textContent = `${user.name} · ${user.phone_last4}`;
   document.getElementById('memberReservationAdminPassword').value = '';
 
-  const today = localTodayKey();
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
   const dateInput = document.getElementById('memberReservationDate');
   dateInput.min = today;
   dateInput.value = today;
 
   const roomSelect = document.getElementById('memberReservationRoom');
-  roomSelect.innerHTML = rooms.filter(r => !r.is_paused).map(r => `<option value="${r.id}">${escapeHtml(r.name)} · ${String(r.open_hour ?? 0).padStart(2,'0')}:00~${String(r.close_hour ?? 24).padStart(2,'0')}:00</option>`).join('');
+  roomSelect.innerHTML = rooms.filter(r => !r.is_paused).map(r => `<option value="${r.id}">${escapeHtml(roomBookingLabel(r))} · ${String(r.open_hour ?? 0).padStart(2,'0')}:00~${String(r.close_hour ?? 24).padStart(2,'0')}:00</option>`).join('');
 
   document.getElementById('memberReservationModal').classList.add('active');
-  updateMemberReservationPolicyUI();
   renderMemberReservationHours();
 }
 
@@ -2685,8 +2816,8 @@ async function submitMemberReservation() {
   const adminPassword = document.getElementById('memberReservationAdminPassword').value;
   if (needsPassword && !adminPassword) return alert('추가시간 승인을 위해 관리자 비밀번호를 입력해 주세요.');
 
-  const start = localHourDate(dateKey, hours[0]);
-  const end = localHourDate(dateKey, hours[hours.length - 1] + 1);
+  const start = bookingHourDate(dateKey, hours[0]);
+  const end = bookingHourDate(dateKey, hours[hours.length - 1] + 1);
   try {
     await api(`/api/admin/users/${user.id}/reservations`, {
       method:'POST',
@@ -2701,6 +2832,17 @@ async function submitMemberReservation() {
     await loadAll();
     alert(`${user.name} 님의 예약이 등록되었습니다.`);
   } catch(e) {
+    // 화면을 연 뒤 다른 예약이 추가된 경우에도 서버가 요청한 승인을 받을 수 있게 한다.
+    if (e.message.includes('관리자 비밀번호를 입력하면')) {
+      const warning = document.getElementById('memberReservationWarning');
+      warning.textContent = adminPassword ? '관리자 비밀번호를 다시 확인해 주세요.' : e.message;
+      warning.classList.add('active');
+      document.getElementById('memberReservationPasswordWrap').classList.add('active');
+      const password = document.getElementById('memberReservationAdminPassword');
+      password.value = '';
+      password.focus();
+      return;
+    }
     alert(e.message);
   }
 }
@@ -2891,15 +3033,7 @@ async function saveMemberEdit() {
   } catch(e) { alert(e.message); }
 }
 
-async function deleteAuthorizedUser(id, name) {
-  if (!confirm(name+'의 앱 로그인을 해제하시겠습니까?')) return;
-  try {
-    await api('/api/admin/users/'+id, {method:'DELETE'});
-    await loadAuthorizedUsers();
-  } catch(e) { alert(e.message); }
-}
-
-function renderAuthorizedUsers() {
+function visibleMembers() {
   const searchInput = document.getElementById('authorizedUserSearch');
   const keyword = (searchInput?.value || '').trim().toLocaleLowerCase('ko-KR');
   const categoryFilter = document.getElementById('authorizedUserCategoryFilter')?.value || '';
@@ -2917,13 +3051,136 @@ function renderAuthorizedUsers() {
     );
   }
 
-  const emptyMessage = (keyword || categoryFilter)
+  return users;
+}
+
+function sameMember(row, previous) {
+  return previous && row.id === previous.id && row.created_at === previous.created_at &&
+    row.name === previous.name && row.phone_last4 === previous.phone_last4 && row.category_id === previous.category_id;
+}
+
+function syncMemberSelection(users) {
+  const count = selectedMembers.size;
+  const all = document.getElementById('memberSelectAll');
+  all.disabled = !users.length;
+  all.checked = count > 0 && count === users.length;
+  all.indeterminate = count > 0 && count < users.length;
+  document.getElementById('memberSelectionCount').textContent = users.length+'명 중 '+count+'명 선택';
+  document.getElementById('memberMoveSelected').disabled = !count;
+  if (adminRole === 'admin') document.getElementById('memberDeleteSelected').disabled = !count;
+}
+
+function toggleMemberSelection(id, checked) {
+  const users = visibleMembers();
+  const user = users.find(u => u.id === id);
+  if (user && checked) selectedMembers.set(id, user);
+  else selectedMembers.delete(id);
+  syncMemberSelection(users);
+}
+
+function selectAllMembers(checked) {
+  selectedMembers.clear();
+  if (checked) for (const user of visibleMembers()) selectedMembers.set(user.id, user);
+  renderAuthorizedUsers();
+}
+
+function openMemberBulk(action, singleId = null) {
+  if (pendingMemberBulk || (action === 'delete' && adminRole !== 'admin')) return;
+  const users = visibleMembers().filter(u =>
+    singleId !== null ? u.id === singleId : sameMember(u, selectedMembers.get(u.id))
+  );
+  if (!users.length) return;
+  pendingMemberBulk = {action, users, singleId};
+  const moving = action === 'move';
+  document.getElementById('memberBulkTitle').textContent = '이용자 '+users.length+'명 '+(moving ? '카테고리 이동' : '삭제');
+  document.getElementById('memberBulkList').innerHTML = users.map(u =>
+    `<li><strong>${escapeHtml(u.name)}</strong><span class="muted">${escapeHtml(u.phone_last4)} · ${escapeHtml(u.category_name || '미지정')}</span></li>`
+  ).join('');
+  document.getElementById('memberMoveField').hidden = !moving;
+  const target = document.getElementById('memberMoveTarget');
+  target.disabled = !moving;
+  if (moving) {
+    target.innerHTML = '<option value="" disabled selected>카테고리 선택</option>' +
+      memberCategories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('') +
+      '<option value="__none__">미지정</option>';
+  }
+  document.getElementById('memberDeleteWarning').hidden = moving;
+  document.getElementById('memberBulkError').hidden = true;
+  const submit = document.getElementById('memberBulkConfirm');
+  submit.className = moving ? 'primary' : 'primary danger';
+  submit.textContent = users.length+'명 '+(moving ? '이동' : '삭제');
+  document.getElementById('memberBulkModal').classList.add('active');
+  document.getElementById('memberBulkList').scrollTop = 0;
+  (moving ? target : document.getElementById('memberBulkCancel')).focus();
+}
+
+function closeMemberBulk() {
+  if (document.getElementById('memberBulkForm').hasAttribute('aria-busy')) return;
+  pendingMemberBulk = null;
+  document.getElementById('memberBulkModal').classList.remove('active');
+}
+
+async function submitMemberBulk() {
+  const form = document.getElementById('memberBulkForm');
+  if (!pendingMemberBulk || form.hasAttribute('aria-busy')) return;
+  const {action, users, singleId} = pendingMemberBulk;
+  const target = document.getElementById('memberMoveTarget');
+  const error = document.getElementById('memberBulkError');
+  const visible = new Map(visibleMembers().map(u => [u.id, u]));
+  if (users.some(u => !sameMember(u, visible.get(u.id)))) {
+    error.textContent = '이용자 목록이 변경되었습니다. 취소하고 다시 선택해 주세요.';
+    error.hidden = false;
+    return;
+  }
+  const body = {action, user_ids: users.map(u => u.id)};
+  if (action === 'move') {
+    if (!target.value) return target.focus();
+    body.category_id = target.value === '__none__' ? null : Number(target.value);
+  }
+  form.setAttribute('aria-busy', 'true');
+  error.hidden = true;
+  for (const control of form.elements) control.disabled = true;
+  try {
+    if (action === 'delete' && singleId !== null) await api('/api/admin/users/'+singleId, {method:'DELETE'});
+    else await api('/api/admin/users/bulk', {method:'POST', body:JSON.stringify(body)});
+  } catch(e) {
+    error.textContent = e.message;
+    error.hidden = false;
+    return;
+  } finally {
+    for (const control of form.elements) control.disabled = false;
+    target.disabled = action === 'delete';
+    form.removeAttribute('aria-busy');
+  }
+  for (const user of users) selectedMembers.delete(user.id);
+  closeMemberBulk();
+  renderAuthorizedUsers();
+  try {
+    await loadAuthorizedUsers();
+    changePracticeCategoryFilter();
+    renderUsageStatus();
+  } catch(e) { alert('처리가 완료됐지만 목록을 다시 불러오지 못했습니다. 새로고침해 주세요.'); }
+}
+
+function renderAuthorizedUsers() {
+  const users = visibleMembers();
+  // 자동 새로고침 중에도 선택을 유지하되, 필터 밖이거나 정보가 달라진 이용자는 제외한다.
+  const current = new Map(users.map(u => [u.id, u]));
+  for (const [id, previous] of selectedMembers) {
+    if (!sameMember(previous, current.get(id))) selectedMembers.delete(id);
+  }
+  syncMemberSelection(users);
+  const emptyMessage = authorizedUserRows.length
     ? '검색 결과가 없습니다.'
     : '등록된 이용자가 없습니다.';
 
   document.getElementById('authorizedUsers').innerHTML = users.map(u=>`
     <tr>
-      <td data-label="이름"><div><strong>${escapeHtml(u.name)}</strong><span class="ticket-missing">${u.ticket_limits_enabled ? missingTickets(u) : ''}</span></div></td>
+      <td data-label="이름"><label class="member-choice">
+        <input type="checkbox" aria-label="${escapeHtml(u.name)} ${escapeHtml(u.phone_last4)} 선택"
+               ${selectedMembers.has(u.id) ? 'checked' : ''} onchange="toggleMemberSelection(${u.id}, this.checked)">
+        <span><strong>${escapeHtml(u.name)}</strong><span class="ticket-missing">${u.ticket_limits_enabled ? missingTickets(u) : ''}</span></span>
+      </label></td>
       <td data-label="전화 끝 4자리">${escapeHtml(u.phone_last4)}</td>
       <td data-label="카테고리">${u.category_name ? `<span class="category-pill">${escapeHtml(u.category_name)}</span>` : '<span class="muted">미지정</span>'}</td>
       <td data-label="예약시간 제한">${u.booking_blocked
@@ -2932,7 +3189,7 @@ function renderAuthorizedUsers() {
       <td data-label="관리" class="actions"><div class="mobile-actions">
         <button onclick="openMemberEditor(${u.id})">수정</button>
         <button class="primary" onclick="openMemberReservation(${u.id})">예약</button>
-        <button class="danger main-admin-only" onclick='deleteAuthorizedUser(${u.id}, ${JSON.stringify(u.name)})'>삭제</button>
+        ${adminRole === 'admin' ? `<button type="button" class="danger" onclick="openMemberBulk('delete', ${u.id})">삭제</button>` : ''}
       </div></td>
     </tr>`).join('') || `<tr><td colspan="5" class="muted empty-row">${emptyMessage}</td></tr>`;
 }
@@ -2948,8 +3205,8 @@ function changePracticeCategoryFilter() {
   const categoryFilter = document.getElementById('practiceCategoryFilter')?.value || '';
   if (practiceSelectedUserId) {
     const selected = authorizedUserRows.find(u => Number(u.id) === Number(practiceSelectedUserId));
-    const stillVisible = !categoryFilter
-      || (categoryFilter === '__none__' ? !selected?.category_id : String(selected?.category_id || '') === categoryFilter);
+    const stillVisible = selected && (!categoryFilter
+      || (categoryFilter === '__none__' ? !selected.category_id : String(selected.category_id || '') === categoryFilter));
     if (!stillVisible) {
       practiceSelectedUserId = null;
       practiceSelectedData = null;
@@ -3328,19 +3585,23 @@ async function saveRoomOrder() {
   }
 }
 
+function roomBookingLabel(room) {
+  return room.name + (room.allow_concurrent_booking ? ' · 동시 예약 허용' : '');
+}
+
 async function loadAll() {
   try {
     await loadMemberCategories();
     await loadAuthorizedUsers();
 
     rooms = await api('/api/admin/rooms');
-    const roomMap = Object.fromEntries(rooms.map(r=>[r.id,r.name]));
+    const roomMap = Object.fromEntries(rooms.map(r=>[r.id,roomBookingLabel(r)]));
 
     document.getElementById('rooms').innerHTML = rooms.map(r=>`
       <div class="room">
         <div class="row" style="justify-content:space-between">
           <div class="room-main">
-            <strong>${escapeHtml(r.name)}</strong>
+            <strong>${escapeHtml(r.name)}${r.allow_concurrent_booking ? ' <span class="badge">동시 예약 허용</span>' : ''}</strong>
             <div class="muted">
               <span class="room-state${r.is_paused ? ' paused' : ''}">${r.is_paused ? '일시 사용중지 · '+escapeHtml(r.pause_reason||'사유 없음') : '예약 가능'}</span>
               · 운영 ${String(r.open_hour ?? 0).padStart(2,'0')}:00 ~ ${String(r.close_hour ?? 24).padStart(2,'0')}:00
@@ -3365,7 +3626,7 @@ async function loadAll() {
     }
     renderBlockHourButtons();
 
-    blockRows = await api('/api/admin/blocks');
+    blockRows = (await api('/api/admin/blocks')).map(normalizeBookingTimes);
     document.getElementById('blocks').innerHTML = blockRows.slice(0,20).map(b=>`
       <div class="room">
         <strong>${escapeHtml(roomMap[b.room_id]||('연습실 #'+b.room_id))}</strong>
@@ -3373,7 +3634,7 @@ async function loadAll() {
         <div class="row"><button class="danger" onclick='deleteBlock(${JSON.stringify(b.id)})'>해제</button></div>
       </div>`).join('') || '<div class="muted">예약불가 지정이 없습니다.</div>';
 
-    reservationRows = await api('/api/admin/reservations?include_cancelled=true');
+    reservationRows = (await api('/api/admin/reservations?include_cancelled=true')).map(normalizeBookingTimes);
     reservationRoomMap = roomMap;
     renderReservations();
     ensureStatusDefaults();

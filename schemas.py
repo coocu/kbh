@@ -112,11 +112,11 @@ class AuthorizedUserUpdate(MemberTicketSettings):
         return validate_last4_value(value) if value is not None else None
 
 
-class MemberCategoryCreate(BaseModel):
+class MemberCategoryCreate(BaseModel, str_strip_whitespace=True):
     name: str = Field(min_length=1, max_length=60)
 
 
-class MemberCategoryUpdate(BaseModel):
+class MemberCategoryUpdate(BaseModel, str_strip_whitespace=True):
     name: str = Field(min_length=1, max_length=60)
 
 
@@ -131,6 +131,7 @@ class SubAdminPasswordRequest(BaseModel):
 
 class RoomCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    allow_concurrent_booking: StrictBool = False
     open_hour: int = Field(default=0, ge=0, le=23)
     close_hour: int = Field(default=24, ge=1, le=24)
     advance_booking_enabled: bool = False
@@ -147,6 +148,7 @@ class RoomCreate(BaseModel):
 
 class RoomUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
+    allow_concurrent_booking: StrictBool | None = None
     is_paused: bool | None = None
     pause_reason: str | None = Field(default=None, max_length=200)
     open_hour: int | None = Field(default=None, ge=0, le=23)
