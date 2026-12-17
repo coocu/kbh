@@ -129,21 +129,50 @@ class SubAdminPasswordRequest(BaseModel):
     password: str = Field(min_length=4, max_length=128)
 
 
-class RoomCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-    allow_concurrent_booking: StrictBool = False
+class BookingPeriod(BaseModel, extra="forbid", str_strip_whitespace=True):
+    name: str = Field(min_length=1, max_length=30)
+    start: str = Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    end: str = Field(pattern=r"^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$")
+
+
+BookingUnit = Annotated[int, Field(strict=True, ge=0, le=60)]
+
+
+class BookingSchedule(BaseModel):
     open_hour: int = Field(default=0, ge=0, le=23)
     close_hour: int = Field(default=24, ge=1, le=24)
-    advance_booking_enabled: bool = False
-    advance_booking_open_hour: int = Field(default=20, ge=0, le=23)
-    advance_booking_days: int = Field(default=1, ge=1, le=90)
-    operating_days: int = Field(default=127, ge=0, le=127)
+    booking_unit_minutes: BookingUnit = 60  # 0이면 교시별 시간표
+    booking_periods: list[BookingPeriod] = Field(default_factory=list, max_length=1440)
 
     @model_validator(mode="after")
     def validate_hours(self):
         if self.close_hour <= self.open_hour:
             raise ValueError("마감시간은 오픈시간보다 뒤여야 합니다.")
+        if self.booking_unit_minutes not in (0, 10, 30, 60):
+            raise ValueError("예약 단위는 1시간, 30분, 10분, 교시별 중에서 선택해 주세요.")
+        if self.booking_unit_minutes and self.booking_periods:
+            raise ValueError("교시별 예약에서만 시간표를 지정할 수 있습니다.")
+        if not self.booking_unit_minutes and not self.booking_periods:
+            raise ValueError("교시별 예약은 한 교시 이상 설정해 주세요.")
+        names = set()
+        previous_end = f"{self.open_hour:02d}:00"
+        for period in self.booking_periods:
+            if period.name in names:
+                raise ValueError("교시 이름이 중복됩니다.")
+            if not (previous_end <= period.start < period.end <= f"{self.close_hour:02d}:00"):
+                raise ValueError("운영시간 안에서 교시가 겹치지 않도록 시작 순서대로 설정해 주세요.")
+            previous_end = period.end
+            names.add(period.name)
         return self
+
+
+class RoomCreate(BookingSchedule):
+    name: str = Field(min_length=1, max_length=80)
+    allow_concurrent_booking: StrictBool = False
+    advance_booking_enabled: bool = False
+    advance_booking_open_hour: int = Field(default=20, ge=0, le=23)
+    advance_booking_days: int = Field(default=1, ge=1, le=90)
+    operating_days: int = Field(default=127, ge=0, le=127)
 
 
 class RoomUpdate(BaseModel):
@@ -153,6 +182,8 @@ class RoomUpdate(BaseModel):
     pause_reason: str | None = Field(default=None, max_length=200)
     open_hour: int | None = Field(default=None, ge=0, le=23)
     close_hour: int | None = Field(default=None, ge=1, le=24)
+    booking_unit_minutes: BookingUnit | None = None
+    booking_periods: list[BookingPeriod] | None = Field(default=None, max_length=1440)
     advance_booking_enabled: bool | None = None
     advance_booking_open_hour: int | None = Field(default=None, ge=0, le=23)
     advance_booking_days: int | None = Field(default=None, ge=1, le=90)

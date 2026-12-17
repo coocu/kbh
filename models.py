@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -51,6 +51,9 @@ class Reservation(Base):
     phone_last4: Mapped[str] = mapped_column(String(4), nullable=False)
     start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    # 시간표가 바뀌어도 예약 당시 교시를 유지한다. 이용 중 이동으로 분리된 교시는 한 건이다.
+    booking_period_name: Mapped[str | None] = mapped_column(String(30))
+    booking_period_group: Mapped[str | None] = mapped_column(String(36))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -165,6 +168,8 @@ class RoomSchedule(Base):
     academy_id: Mapped[int] = mapped_column(ForeignKey("academies.id", ondelete="CASCADE"), nullable=False, index=True)
     open_hour: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     close_hour: Mapped[int] = mapped_column(Integer, default=24, nullable=False)
+    booking_unit_minutes: Mapped[int] = mapped_column(Integer, default=60, server_default="60", nullable=False)
+    booking_periods: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
     advance_booking_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     advance_booking_open_hour: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     advance_booking_days: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
