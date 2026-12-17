@@ -4,97 +4,91 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{{ academy_name }} 관리자</title>
+  <meta name="color-scheme" content="only light">
   <style>
-    :root { color-scheme: light dark; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",sans-serif; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:Canvas; color:CanvasText; }
-    header { position:sticky; top:0; z-index:3; display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid color-mix(in srgb, CanvasText 14%, transparent); background:color-mix(in srgb, Canvas 92%, transparent); backdrop-filter:blur(18px); }
-    header h1 { font-size:20px; margin:0; }
-    .header-actions { display:flex; align-items:center; gap:8px; }
-    .header-actions form { margin:0; }
+    {% include "_theme.css" %}
+
+    .admin-bar {
+      position:sticky; top:0; z-index:3; background:var(--surface);
+      border-bottom:1px solid var(--line); box-shadow:var(--shadow);
+    }
+    header {
+      max-width:1100px; margin:auto; display:flex; align-items:center; gap:10px;
+      justify-content:space-between; padding:16px 20px 0;
+    }
+    header h1 { font-size:21px; margin:0; }
+    .header-actions { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; flex:none; }
+    .header-actions form { margin:0; display:grid; }
+    .header-actions button { font-size:14px; white-space:nowrap; }
     body[data-admin-role="subadmin"] .main-admin-only { display:none !important; }
-    .wrap { max-width:1100px; margin:0 auto; padding:22px; display:grid; gap:22px; }
+    .wrap { max-width:1100px; margin:0 auto; padding:22px 20px; display:grid; grid-template-columns:minmax(0,1fr); gap:22px; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
-    .card { border:1px solid color-mix(in srgb, CanvasText 16%, transparent); border-radius:20px; padding:18px; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .card { padding:20px; }
     h2 { margin:0 0 14px; font-size:20px; }
-    input, select, button { font:inherit; border-radius:12px; padding:10px 12px; border:1px solid color-mix(in srgb, CanvasText 18%, transparent); background:Canvas; color:CanvasText; }
-    button { cursor:pointer; }
-    button.primary { background:#0a84ff; color:#fff; border-color:#0a84ff; font-weight:700; }
-    button.danger { color:#ff453a; }
     .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-    .room { padding:12px 0; border-bottom:1px solid color-mix(in srgb, CanvasText 10%, transparent); }
+    .room { padding:12px 0; border-bottom:1px solid var(--line); }
     .room:last-child { border-bottom:0; }
-    .muted { opacity:.65; font-size:13px; }
-    table { width:100%; border-collapse:collapse; font-size:14px; }
-    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid color-mix(in srgb, CanvasText 10%, transparent); vertical-align:top; }
-    .badge { display:inline-block; padding:3px 8px; border-radius:999px; background:color-mix(in srgb, #0a84ff 18%, transparent); }
+    .room-main { min-width:0; flex:1; overflow-wrap:anywhere; }
+    .room-main strong { display:block; margin-bottom:3px; }
+    .room-state { color:var(--green); font-weight:700; }
+    .room-state.paused { color:var(--red); }
+    .room-actions, .mobile-actions, .hour-actions, .member-card-head > .row, .backup-actions {
+      display:grid; grid-auto-flow:column; grid-auto-columns:1fr;
+      align-items:stretch; gap:6px; margin:0;
+    }
+    .room-actions button, .mobile-actions button, .member-card-head > .row button {
+      white-space:nowrap; padding:8px 10px; font-size:14px;
+    }
+    .hour-actions, .backup-actions { gap:8px; margin:12px 0; }
+    .backup-actions { max-width:380px; }
+    .member-card-head > .row { flex:none; }
+    .member-card-head > .row button { min-width:62px; }
+    .room-actions button { padding-inline:7px; }
     .scroll { overflow:auto; }
     .compact-list { max-height:260px; overflow:auto; }
     .grow { flex:1; min-width:140px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { text-align:left; padding:11px 9px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    th { background:var(--gray-bg); color:#344960; font-weight:700; white-space:nowrap; }
+    tbody tr:hover { background:var(--subtle); }
+    .member-table { min-width:760px; }
+    .reservation-table { min-width:850px; }
+    td.actions { width:1%; white-space:nowrap; }
+    .mobile-actions button { min-width:54px; }
+    .badge, .category-pill {
+      display:inline-block; padding:4px 10px; border-radius:8px;
+      background:var(--blue-bg); color:var(--blue-hover); font-size:13px; font-weight:700;
+    }
+    .badge[data-status] { white-space:nowrap; }
+    .category-pill, .badge[data-status="사용중"] { background:var(--green-bg); color:var(--green); }
+    .badge[data-status="취소됨"] { background:var(--red-bg); color:var(--red); }
+    .badge[data-status="사용종료"] { background:var(--gray-bg); color:var(--muted); }
+    .badge[data-status="이용중 종료"] { background:var(--amber-bg); color:var(--amber); }
+    .member-limit-free { color:var(--muted); }
 
-    .admin-tabs {
-      position:sticky;
-      top:69px;
-      z-index:2;
-      padding:10px 20px;
-      border-bottom:1px solid color-mix(in srgb, CanvasText 14%, transparent);
-      background:color-mix(in srgb, Canvas 94%, transparent);
-      backdrop-filter:blur(18px);
-    }
+    .admin-tabs { overflow-x:auto; padding:12px 20px; }
     .admin-tabs-inner {
-      max-width:1100px;
-      margin:0 auto;
-      display:grid;
-      grid-template-columns:repeat(8,minmax(0,1fr));
-      gap:8px;
+      display:grid; grid-auto-flow:column; grid-auto-columns:1fr;
+      min-width:max-content; max-width:1060px; margin:0 auto; gap:7px;
     }
-    body[data-admin-role="admin"] .admin-tabs-inner { grid-template-columns:repeat(9,minmax(0,1fr)); }
-    body[data-admin-role="subadmin"] .admin-tabs-inner { grid-template-columns:repeat(5,minmax(0,1fr)); }
     .tab-button {
-      width:100%;
-      padding:10px 6px;
-      white-space:nowrap;
-      font-weight:700;
-      font-size:14px;
+      min-width:max-content; padding:10px 6px; white-space:nowrap;
+      font-weight:700; font-size:14px;
     }
-    .tab-button.active {
-      background:#0a84ff;
-      color:#fff;
-      border-color:#0a84ff;
-    }
+    .tab-button:not(.active) { border-color:transparent; background:var(--subtle); color:#324966; }
+    .tab-button:not(.active):hover { border-color:#5881c6; background:var(--blue-bg); color:var(--blue-hover); }
     .tab-panel { display:none; }
     .tab-panel.active { display:block; }
-
-    .hour-grid {
-      display:grid;
-      grid-template-columns:repeat(6,minmax(0,1fr));
-      gap:8px;
-      margin:10px 0;
-    }
-    .hour-button {
-      width:100%;
-      padding:10px 4px;
-      font-weight:700;
-      font-size:14px;
-    }
-    .hour-button.selected {
-      background:#0a84ff;
-      color:#fff;
-      border-color:#0a84ff;
-    }
-    .hour-actions {
-      display:flex;
-      gap:8px;
-      flex-wrap:wrap;
-      margin:8px 0;
-    }
-
+    .hour-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:12px 0; }
+    .hour-button { width:100%; padding:10px 4px; font-weight:700; font-size:15px; }
+    .hour-button:disabled { border-style:dashed; }
 
     .policy-box {
       margin-top:10px;
       padding:10px;
       border-radius:14px;
-      background:color-mix(in srgb, CanvasText 5%, transparent);
+      background:var(--subtle);
     }
     .policy-grid {
       display:grid;
@@ -103,49 +97,21 @@
       align-items:end;
     }
     .field label { display:block; margin-bottom:5px; }
-    .field input, .field select { width:100%; min-height:42px; }
-    #editRoomAdvanceOpenHour, #editRoomAdvanceDays { height:50px; min-height:50px; box-sizing:border-box; }
-    #userCategory { height:42px; min-height:42px; }
-    .inline-check { display:flex; gap:7px; align-items:center; min-height:42px; }
-    .inline-check input { width:auto; }
+    .field { min-width:0; }
+    .field input, .field select { width:100%; }
+    .inline-check { display:flex; gap:7px; align-items:center; min-height:var(--control-height); }
     .weekday-checks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .weekday-check { display:flex; flex-direction:column; align-items:center; gap:7px; font-weight:700; }
     .weekday-check input { width:20px; height:20px; min-height:20px; margin:0; padding:0; }
-    .modal-backdrop {
-      position:fixed; inset:0; z-index:20; display:none;
-      align-items:center; justify-content:center; padding:18px;
-      background:rgba(0,0,0,.48);
-    }
-    .modal-backdrop.active { display:flex; }
-    .modal-card {
-      width:min(520px,100%); max-height:90vh; overflow:auto;
-      border-radius:22px; padding:18px; background:Canvas; color:CanvasText;
-      border:1px solid color-mix(in srgb, CanvasText 18%, transparent);
-      box-shadow:0 18px 60px rgba(0,0,0,.28);
-    }
-    .category-pill {
-      display:inline-block; padding:3px 8px; border-radius:999px;
-      background:color-mix(in srgb, #30d158 16%, transparent);
-      font-size:12px; font-weight:700;
-    }
-    .category-sort-hint { margin:8px 0 2px; font-size:12px; }
-    .category-order-buttons { display:flex; gap:6px; flex:0 0 auto; }
-    .category-order-buttons button {
-      min-width:44px; min-height:40px; padding:8px 10px;
-      font-size:16px; font-weight:800; touch-action:manipulation;
-    }
+    .category-sort-hint { margin:8px 0 2px; font-size:14px; }
+    #memberCategories strong { min-width:0; flex:1; overflow-wrap:anywhere; }
+    .category-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; }
+    .category-actions button { min-width:52px; padding:8px 5px; font-size:14px; }
+    .category-order-buttons { display:contents; }
     .member-card-head {
       display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;
     }
     .member-card-head h2 { margin:0; }
-    .member-table { min-width:760px; }
-    .member-table th, .member-table td { padding:8px 7px; vertical-align:middle; }
-    .member-table th { white-space:nowrap; font-size:13px; opacity:.72; }
-    .member-table td { font-size:14px; }
-    .member-table .actions { white-space:nowrap; }
-    .member-table .actions button { padding:7px 10px; }
-    .member-limit-free { opacity:.65; }
-    .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 
     /* 관리자 로그인 안내 팝업이 열려 있을 때 뒤 화면은 완전히 고정한다. */
     body.admin-notice-open {
@@ -174,36 +140,28 @@
       flex:0 0 auto;
     }
     .tab-order-list { display:grid; gap:8px; margin-top:12px; }
-    .tab-order-row { display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid color-mix(in srgb, CanvasText 14%, transparent); border-radius:14px; }
-    .tab-order-row strong { flex:1; min-width:0; }
+    .tab-order-row { display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:14px; }
+    .tab-order-row strong { flex:1; min-width:0; overflow-wrap:anywhere; }
     .tab-order-row button { min-width:44px; padding:7px 10px; }
     .member-booking-summary {
       display:grid; gap:7px; padding:12px; margin:10px 0;
-      border-radius:14px; background:color-mix(in srgb, #0a84ff 7%, transparent);
-      border:1px solid color-mix(in srgb, #0a84ff 20%, transparent);
+      border-radius:14px; background:var(--subtle);
+      border:1px solid var(--line);
     }
     .member-booking-summary strong { font-size:15px; }
     .member-booking-policy { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .member-booking-policy .badge { font-size:12px; }
     .member-booking-warning {
       display:none; padding:10px 12px; margin-top:10px; border-radius:12px;
-      color:#ff9f0a; background:color-mix(in srgb, #ff9f0a 10%, transparent);
-      border:1px solid color-mix(in srgb, #ff9f0a 32%, transparent);
-      font-size:13px; font-weight:700;
+      color:var(--amber); background:var(--amber-bg);
+      border:1px solid #d99a41;
+      font-size:14px; font-weight:700;
     }
     .member-booking-warning.active { display:block; }
     .member-booking-password { display:none; margin-top:10px; }
     .member-booking-password.active { display:block; }
-    .member-booking-hour.disabled { opacity:.35; cursor:not-allowed; }
-    .member-booking-hour.reserved { opacity:.42; text-decoration:line-through; }
-
-
-    /* iPhone / 앱 WebView에서 데스크톱 페이지처럼 보이지 않도록 터치 중심 UI */
-    input, select, button { min-height:44px; }
-    .room-main { min-width:0; flex:1; }
-    .room-actions { margin:0; }
-    .room-actions button { white-space:nowrap; }
-    .reservation-table { min-width:850px; }
+    .member-booking-hour.reserved:disabled {
+      background:var(--red-bg); color:var(--red); border:1px solid #cc6976; text-decoration:line-through;
+    }
 
     .status-toolbar {
       display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
@@ -211,13 +169,13 @@
     }
     .status-date-card {
       display:flex; align-items:center; gap:12px; padding:14px 16px;
-      border:1px solid color-mix(in srgb, CanvasText 13%, transparent);
-      border-radius:18px; background:Canvas;
+      border:1px solid var(--line);
+      border-radius:18px; background:var(--subtle);
     }
     .status-date-icon {
       width:42px; height:42px; border-radius:13px;
       display:grid; place-items:center; font-size:24px;
-      color:#0a84ff; background:color-mix(in srgb, #0a84ff 11%, transparent);
+      color:var(--blue); background:var(--blue-bg);
       flex:0 0 auto;
     }
     .status-date-card > .grow { min-width:0; width:100%; }
@@ -238,9 +196,9 @@
       justify-content:center;
       gap:10px;
       padding:10px 42px 10px 14px;
-      border:1px solid color-mix(in srgb, CanvasText 18%, transparent);
+      border:1px solid var(--control);
       border-radius:14px;
-      background:Canvas;
+      background:var(--surface);
       overflow:hidden;
     }
     .status-picker-value {
@@ -258,7 +216,7 @@
       right:14px;
       top:50%;
       transform:translateY(-50%);
-      opacity:.6;
+      color:var(--muted);
       pointer-events:none;
     }
     .status-picker-shell > input[type="date"],
@@ -283,90 +241,87 @@
     }
     .status-legend {
       display:flex; gap:16px; flex-wrap:wrap; padding:12px 14px;
-      border:1px solid color-mix(in srgb, CanvasText 10%, transparent);
+      border:1px solid var(--line);
       border-radius:16px;
     }
-    .legend-item { display:flex; align-items:center; gap:7px; font-size:13px; }
-    .legend-dot { width:18px; height:18px; border-radius:6px; border:1px solid; }
-    .legend-available { background:color-mix(in srgb, #34c759 24%, transparent); border-color:#34c759; }
-    .legend-reserved { background:color-mix(in srgb, #ff453a 22%, transparent); border-color:#ff453a; }
-    .legend-blocked { background:color-mix(in srgb, CanvasText 10%, transparent); border-color:color-mix(in srgb, CanvasText 25%, transparent); }
+    .legend-item { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:600; }
+    .legend-dot { display:grid; place-items:center; width:22px; height:22px; border-radius:7px; border:1px solid; }
+    .room-hour, .legend-dot { flex:none; }
+    .room-hour::before, .legend-dot::before { content:""; width:9px; height:9px; }
+    .room-hour.available, .legend-available {
+      background:var(--green-bg); color:var(--green); border-color:#439978;
+    }
+    .room-hour.available::before, .legend-available::before {
+      border:2px solid currentColor; box-sizing:border-box; border-radius:50%;
+    }
+    .room-hour.reserved, .legend-reserved {
+      background:var(--red-bg); color:var(--red); border-color:#cc6976;
+    }
+    .room-hour.reserved::before, .legend-reserved::before { background:currentColor; border-radius:2px; }
+    .room-hour.blocked, .legend-blocked {
+      background:var(--gray-bg); color:var(--muted); border-color:#98a7ba;
+    }
+    .room-hour.blocked::before, .legend-blocked::before { background:currentColor; height:2px; }
 
     .room-status-card {
-      border:1px solid color-mix(in srgb, CanvasText 13%, transparent);
-      border-radius:18px; margin:10px 0; overflow:hidden; background:Canvas;
+      border:1px solid var(--line);
+      border-radius:18px; margin:10px 0; overflow:hidden; background:var(--surface);
     }
     .room-status-head {
       width:100%; display:flex; align-items:center; justify-content:space-between;
       gap:12px; padding:14px; border:0; border-radius:0; background:transparent; text-align:left;
     }
-    .room-status-head:hover { background:color-mix(in srgb, CanvasText 3%, transparent); }
+    .room-status-head:hover { background:var(--subtle); }
+    .room-status-head:focus-visible { outline-offset:-4px; }
     .room-status-left { display:flex; align-items:center; gap:11px; min-width:0; }
     .room-status-icon {
       width:42px; height:42px; border-radius:50%; display:grid; place-items:center;
-      color:#0a84ff; background:color-mix(in srgb, #0a84ff 13%, transparent); font-size:20px; flex:0 0 auto;
+      color:var(--blue); background:var(--blue-bg); font-size:20px; flex:0 0 auto;
     }
     .room-status-name { font-weight:800; font-size:16px; }
-    .room-status-summary { margin-top:3px; font-size:13px; opacity:.65; }
-    .room-status-chevron { color:#0a84ff; font-size:20px; font-weight:900; }
+    .room-status-summary { margin-top:3px; font-size:14px; color:var(--muted); }
+    .room-status-chevron { color:var(--blue); font-size:20px; font-weight:900; }
     .room-status-body { padding:0 14px 15px; display:none; }
     .room-status-card.expanded .room-status-body { display:block; }
     .room-status-hours {
       display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:7px; margin-top:10px;
     }
     .room-hour {
-      min-height:48px; border-radius:12px; display:grid; place-items:center;
-      border:1px solid color-mix(in srgb, CanvasText 18%, transparent);
-      font-weight:800; font-size:14px; user-select:none;
-    }
-    .room-hour.available {
-      color:#248a3d; border-color:#34c759;
-      background:color-mix(in srgb, #34c759 19%, transparent);
-    }
-    .room-hour.reserved {
-      color:#ff453a; border-color:#ff453a;
-      background:color-mix(in srgb, #ff453a 18%, transparent);
-    }
-    .room-hour.blocked {
-      opacity:.55; background:color-mix(in srgb, CanvasText 8%, transparent);
+      min-height:48px; display:flex; align-items:center; justify-content:center; gap:7px;
+      border:1px solid; border-radius:11px; font-weight:800; font-size:16px; user-select:none;
     }
 
     .usage-hero { text-align:center; padding:10px 0 18px; }
     .usage-trophy { font-size:46px; line-height:1; margin-bottom:8px; }
     .usage-title { font-size:22px; font-weight:900; }
-    .usage-subtitle { margin-top:5px; font-size:13px; opacity:.55; }
+    .usage-subtitle { margin-top:5px; font-size:14px; color:var(--muted); }
     .usage-list { display:grid; gap:10px; }
     .usage-card {
       display:grid; grid-template-columns:56px minmax(0,1fr) auto;
       gap:12px; align-items:center; padding:14px;
-      border:1px solid color-mix(in srgb, CanvasText 12%, transparent);
-      border-radius:18px; background:Canvas;
+      border:1px solid var(--line);
+      border-radius:18px; background:var(--surface);
     }
     .usage-rank {
       width:48px; height:48px; border-radius:50%; display:grid; place-items:center;
       font-weight:900; font-size:19px;
-      background:color-mix(in srgb, #0a84ff 13%, transparent); color:#0a84ff;
+      background:var(--blue-bg); color:var(--blue);
     }
-    .usage-card.rank-1 { border:2px solid #ffd60a; }
-    .usage-card.rank-1 .usage-rank { background:color-mix(in srgb, #ffd60a 22%, transparent); color:#9a7100; }
-    .usage-card.rank-2 .usage-rank { background:color-mix(in srgb, #8e8e93 16%, transparent); color:#636366; }
+    .usage-card.rank-1 { border:2px solid #e2ad40; }
+    .usage-card.rank-1 .usage-rank { background:var(--amber-bg); color:var(--amber); }
+    .usage-card.rank-2 .usage-rank { background:var(--gray-bg); color:var(--muted); }
     .usage-card.rank-3 { border-color:#c87522; }
-    .usage-card.rank-3 .usage-rank { background:color-mix(in srgb, #c87522 18%, transparent); color:#9b5617; }
+    .usage-card.rank-3 .usage-rank { background:#ffebdc; color:#8a4217; }
     .usage-name { font-size:17px; font-weight:900; }
     .usage-meta { margin-top:5px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .usage-hours {
       min-width:78px; text-align:center; padding:9px 12px; border-radius:999px;
-      background:#0a84ff; color:white; font-weight:900;
+      background:var(--blue); color:#fff; font-weight:900;
     }
-    .usage-empty { text-align:center; padding:28px 10px; opacity:.55; }
+    .usage-empty { text-align:center; padding:28px 10px; color:var(--muted); }
 
 
-    textarea {
-      width:100%; min-height:140px; resize:vertical;
-      font:inherit; border-radius:12px; padding:11px 12px;
-      border:1px solid color-mix(in srgb, CanvasText 18%, transparent);
-      background:Canvas; color:CanvasText;
-    }
+    textarea { min-height:140px; }
     .practice-member-list {
       display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
       gap:8px; margin:12px 0 18px;
@@ -376,62 +331,40 @@
       display:flex; align-items:center; justify-content:space-between; gap:10px;
     }
     .practice-member-button.active {
-      border-color:#0a84ff;
-      background:color-mix(in srgb, #0a84ff 10%, Canvas);
+      border-color:var(--blue); background:var(--blue-bg);
+      box-shadow:inset 0 0 0 1px var(--blue);
     }
     .practice-summary { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
     .practice-log-card {
-      border:1px solid color-mix(in srgb, CanvasText 12%, transparent);
-      border-radius:17px; padding:14px; margin:9px 0; background:Canvas;
+      border:1px solid var(--line);
+      border-radius:17px; padding:14px; margin:9px 0; background:var(--surface);
     }
     .practice-log-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
     .practice-log-date { font-weight:900; font-size:16px; }
-    .practice-log-time { margin-top:4px; font-size:13px; opacity:.65; }
+    .practice-log-time { margin-top:4px; font-size:14px; color:var(--muted); }
     .practice-log-content {
       white-space:pre-wrap; line-height:1.55; margin-top:11px; padding-top:11px;
-      border-top:1px solid color-mix(in srgb, CanvasText 9%, transparent);
+      border-top:1px solid var(--line);
     }
-    .practice-empty { text-align:center; padding:28px 10px; opacity:.55; }
+    .practice-empty { text-align:center; padding:28px 10px; color:var(--muted); }
 
 
     @media (max-width:760px) {
-      body { background:color-mix(in srgb, CanvasText 3%, Canvas); }
-      header {
-        padding:12px 14px;
-        padding-top:max(12px, env(safe-area-inset-top));
-      }
-      header h1 { font-size:17px; line-height:1.25; }
-      header button { min-height:38px; padding:8px 11px; font-size:13px; }
-
-      .admin-tabs { top:62px; padding:8px 8px; overflow-x:auto; scrollbar-width:none; }
-      .admin-tabs::-webkit-scrollbar { display:none; }
-      .admin-tabs-inner {
-        display:flex; gap:6px; width:max-content; max-width:none; margin:0;
-      }
-      .tab-button {
-        width:auto; min-width:88px; min-height:42px; padding:8px 10px;
-        font-size:12px; border-radius:11px; flex:0 0 auto;
-      }
-
-      .wrap { padding:10px; gap:12px; }
+      header { padding:12px 14px 0; padding-top:max(12px, env(safe-area-inset-top)); }
+      header h1 { font-size:17px; }
+      .header-actions { gap:6px; }
+      .header-actions button { padding:8px; font-size:13px; }
+      .admin-tabs { padding:10px 12px; }
+      .admin-tabs-inner { gap:6px; }
+      .tab-button { padding:9px 12px; }
+      .wrap { padding:12px; gap:12px; }
       .grid { grid-template-columns:minmax(0,1fr); gap:12px; }
-      .card {
-        border-radius:18px;
-        padding:14px;
-        background:Canvas;
-        box-shadow:0 1px 0 color-mix(in srgb, CanvasText 5%, transparent);
-      }
-      h2 { font-size:18px; margin-bottom:12px; }
-      input, select, button { min-height:46px; border-radius:12px; }
-      input, select { font-size:16px; } /* iOS 입력 시 자동 확대 방지 */
-      button { touch-action:manipulation; }
-
-      .member-card-head { align-items:center; }
-      .member-card-head button { min-height:40px; padding:8px 10px; font-size:13px; }
-      .policy-grid { grid-template-columns:1fr 1fr; gap:10px 8px; }
-      .inline-check { min-height:46px; }
+      .card { padding:14px; }
+      h2 { font-size:18px; }
+      .member-card-head > button { flex:none; padding:8px 10px; font-size:14px; }
+      .policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 8px; }
       .hour-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
-      .hour-button { min-height:44px; font-size:13px; padding:8px 2px; }
+      .hour-button { padding:8px 2px; }
 
       .status-toolbar { display:grid; grid-template-columns:1fr; }
       .status-date-card {
@@ -472,13 +405,8 @@
       #rooms .room > .row { display:block; margin:0; }
       .room-main strong { font-size:16px; }
       .room-main .muted { margin-top:5px; line-height:1.45; }
-      .room-actions {
-        display:grid !important;
-        grid-template-columns:repeat(3,minmax(0,1fr));
-        gap:7px;
-        margin-top:11px !important;
-      }
-      .room-actions button { width:100%; padding:8px 4px; font-size:13px; }
+      .room-actions { margin-top:11px; }
+      .room-actions button { padding:8px 4px; }
 
       /* 회원/예약 표는 가로 스크롤 대신 카드형 */
       .scroll { overflow:visible; }
@@ -487,11 +415,11 @@
       .member-table tbody, .reservation-table tbody { display:block; }
       .member-table tr, .reservation-table tr {
         display:block;
-        border:1px solid color-mix(in srgb, CanvasText 13%, transparent);
+        border:1px solid var(--line);
         border-radius:15px;
         padding:8px 11px;
         margin:9px 0;
-        background:Canvas;
+        background:var(--surface);
       }
       .member-table td, .reservation-table td {
         display:grid;
@@ -504,20 +432,17 @@
       }
       .member-table td::before, .reservation-table td::before {
         content:attr(data-label);
-        opacity:.58;
-        font-size:12px;
+        color:var(--muted);
+        font-size:14px;
         font-weight:700;
       }
       .member-table td.actions, .reservation-table td.actions {
-        grid-template-columns:105px minmax(0,1fr);
+        width:auto;
+        grid-template-columns:minmax(0,1fr);
+        padding-top:10px;
       }
-      .member-table td.actions > .mobile-actions,
-      .reservation-table td.actions > .mobile-actions {
-        display:flex; flex-wrap:wrap; gap:6px;
-      }
-      .member-table .actions button, .reservation-table .actions button {
-        min-height:38px; padding:7px 10px; font-size:13px;
-      }
+      .member-table td.actions::before, .reservation-table td.actions::before { display:none; }
+      .mobile-actions button { min-width:0; padding:8px 4px; }
       td.empty-row { display:block !important; padding:12px 2px !important; }
       td.empty-row::before { content:none !important; }
 
@@ -526,7 +451,6 @@
         align-items:flex-end;
         justify-content:center;
         padding:0;
-        background:rgba(0,0,0,.46);
       }
       .modal-card {
         width:100%;
@@ -536,7 +460,7 @@
         border-right:0;
         border-bottom:0;
         padding:18px 16px calc(18px + env(safe-area-inset-bottom));
-        box-shadow:0 -12px 40px rgba(0,0,0,.22);
+        box-shadow:0 -12px 40px rgba(19,36,61,.15);
       }
       .modal-card::before {
         content:"";
@@ -545,40 +469,21 @@
         height:5px;
         border-radius:999px;
         margin:-7px auto 15px;
-        background:color-mix(in srgb, CanvasText 22%, transparent);
+        background:#b1bfd0;
       }
       .modal-card h2 { font-size:19px; }
-      .modal-actions, .modal-card > .row[style*="justify-content:flex-end"] {
-        display:grid !important;
-        grid-template-columns:1fr 1fr;
-        gap:8px;
-      }
-      .modal-actions button, .modal-card > .row[style*="justify-content:flex-end"] button { width:100%; }
-      /* 닫기 버튼만 있는 공지는 모바일에서도 오른쪽 끝에 배치한다. */
-      #adminEmergencyNoticeModal .modal-actions, #academyAdminNoticeModal .modal-actions {
-        display:flex !important;
-        justify-content:flex-end !important;
-      }
-      #adminEmergencyNoticeModal .modal-actions button, #academyAdminNoticeModal .modal-actions button {
-        width:auto !important;
-        min-width:96px;
-        margin-left:auto;
-      }
     }
-
-    @media (max-width:600px) {
-      header { padding:14px 16px; }
-      header h1 { font-size:17px; }
-      .admin-tabs { top:65px; padding:8px 10px; }
-      .admin-tabs-inner { gap:6px; }
-      .tab-button { font-size:12px; padding:9px 3px; }
-      .wrap { padding:14px; gap:14px; }
-      .hour-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
-      .hour-button { font-size:13px; padding:9px 2px; }
+    @media (max-width:480px) {
+      header { flex-wrap:wrap; }
+      .member-card-head { flex-wrap:wrap; }
+      #memberCategories .room > .row { display:grid; grid-template-columns:minmax(0,1fr); }
+      .tab-order-row { padding:8px; gap:6px; }
+      .admin-tabs { scrollbar-width:thin; }
     }
   </style>
 </head>
 <body data-admin-role="{{ admin_role }}">
+<div class="admin-bar">
 <header>
   <h1>{{ academy_name }} 관리자{% if admin_role == 'subadmin' %} · 서브{% endif %}</h1>
   <div class="header-actions">
@@ -600,6 +505,7 @@
     {% if admin_role == 'admin' %}<button type="button" class="tab-button" data-tab="backup" onclick="switchAdminTab('backup')">백업/복원</button>{% endif %}
   </div>
 </nav>
+</div>
 
 <main class="wrap">
   <section id="tab-rooms" class="tab-panel active main-admin-only">
@@ -778,7 +684,7 @@
         </div>
       </div>
       <div class="muted" style="margin-top:8px">운영시간은 1시간 단위이며, 24:00은 다음 날 00:00을 의미합니다.</div>
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb, CanvasText 12%, transparent)">
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <label class="inline-check">
           <input id="editRoomAdvanceEnabled" type="checkbox" onchange="syncEditRoomAdvanceFields()">
           사전예약 설정
@@ -795,7 +701,7 @@
         </div>
         <div class="muted" style="margin-top:8px">예: 20:00 / 3일 → 매일 20:00 이후 다음날부터 3일치 예약이 가능합니다. 20:00 전에는 당일만 예약할 수 있고, 당일 예약은 항상 가능합니다.</div>
       </div>
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb, CanvasText 12%, transparent)">
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div style="font-weight:700">운영일</div>
         <div id="editRoomOperatingDays" class="weekday-checks">
           <label class="weekday-check"><span>일</span><input class="edit-room-operating-day" type="checkbox" value="1" checked></label>
@@ -980,7 +886,7 @@
         </div>
       </div>
       <div class="muted" style="margin-top:8px">종료시간 24시는 다음 날 00:00입니다.</div>
-      <div class="row" style="justify-content:flex-end;margin-top:16px">
+      <div class="modal-actions">
         <button onclick="closeReservationEditor()">취소</button>
         <button class="primary" onclick="saveReservationEdit()">수정 저장</button>
       </div>
@@ -1187,7 +1093,7 @@
     <section class="card">
       <h2>백업/복원</h2>
       <div class="muted">현재 로그인한 학원의 회원, 카테고리, 연습실, 운영시간, 예약, 예약불가, 연습일지 등 운영데이터만 ZIP으로 백업합니다. 학원명, 활성상태, 최초 관리자 정보와 관리자 비밀번호는 포함하지 않습니다.</div>
-      <div class="row" style="margin-top:14px">
+      <div class="backup-actions">
         <button type="button" class="primary" onclick="downloadOperationalBackup()">ZIP 백업</button>
         <button type="button" onclick="startOperationalRestore()">ZIP 복원</button>
       </div>
@@ -1195,7 +1101,7 @@
       <div id="restoreBackupReady" class="card" style="display:none;margin-top:14px;padding:14px">
         <strong id="restoreBackupFileName"></strong>
         <div class="muted" style="margin-top:6px">복원하면 현재 학원의 운영데이터가 삭제되고 선택한 ZIP 내용으로 교체됩니다. 학원명과 관리자 로그인 정보는 유지됩니다.</div>
-        <div class="row" style="margin-top:10px">
+        <div class="backup-actions">
           <button type="button" onclick="cancelOperationalRestore()">취소</button>
           <button type="button" class="danger" onclick="confirmOperationalRestore()">복원 확인</button>
         </div>
@@ -1946,7 +1852,7 @@ function renderReservations() {
 
   document.getElementById('reservations').innerHTML = rows.map(r=>`
     <tr>
-      <td data-label="상태"><span class="badge">${escapeHtml(r.status)}</span></td>
+      <td data-label="상태"><span class="badge" data-status="${escapeHtml(r.status)}">${escapeHtml(r.status)}</span></td>
       <td data-label="연습실">${escapeHtml(reservationRoomMap[r.room_id]||('연습실 #'+r.room_id))}</td>
       <td data-label="예약시간">${fmtMinute(r.start_at)}<br>~ ${fmtMinute(r.end_at)}</td>
       <td data-label="예약자">${escapeHtml(r.nickname)}</td>
@@ -2297,7 +2203,7 @@ function renderMemberCategoryOrderList() {
     <div class="room" data-category-id="${c.id}">
       <div class="row" style="justify-content:space-between">
         <strong>${escapeHtml(c.name)}</strong>
-        <div class="row">
+        <div class="category-actions">
           ${adminRole === 'admin' ? `
             <div class="category-order-buttons">
               <button type="button" onclick="moveMemberCategory(${c.id}, -1)" ${index === 0 ? 'disabled' : ''} title="위로 이동" aria-label="${escapeHtml(c.name)} 위로 이동">▲</button>
@@ -3137,7 +3043,7 @@ async function loadAll() {
           <div class="room-main">
             <strong>${escapeHtml(r.name)}</strong>
             <div class="muted">
-              ${r.is_paused ? '일시 사용중지 · '+escapeHtml(r.pause_reason||'사유 없음') : '예약 가능'}
+              <span class="room-state${r.is_paused ? ' paused' : ''}">${r.is_paused ? '일시 사용중지 · '+escapeHtml(r.pause_reason||'사유 없음') : '예약 가능'}</span>
               · 운영 ${String(r.open_hour ?? 0).padStart(2,'0')}:00 ~ ${String(r.close_hour ?? 24).padStart(2,'0')}:00
               ${r.advance_booking_enabled
                 ? ` · 사전예약 ${String(r.advance_booking_open_hour ?? 20).padStart(2,'0')}:00 / ${r.advance_booking_days ?? 1}일`

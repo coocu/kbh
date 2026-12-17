@@ -4,108 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>연습실 예약 시스템 관리자</title>
+  <meta name="color-scheme" content="only light">
   <style>
-    :root { color-scheme:light dark; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",sans-serif; }
-    * { box-sizing:border-box; }
-    html,body { width:100%; min-height:100%; margin:0; }
-    body { min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; background:Canvas; color:CanvasText; padding:20px; }
-    .card { width:min(430px,100%); border:1px solid color-mix(in srgb,CanvasText 20%,transparent); border-radius:24px; padding:28px; box-shadow:0 16px 50px rgba(0,0,0,.12); }
-    h1 { margin:0 0 6px; font-size:28px; }
-    p { margin:0 0 24px; opacity:.7; }
-    input,select,textarea,button { width:100%; border-radius:14px; font:inherit; font-size:17px; padding:14px 16px; border:1px solid color-mix(in srgb,CanvasText 25%,transparent); background:Canvas; color:CanvasText; }
-    input,select,textarea { margin-bottom:12px; }
-    textarea { min-height:180px; resize:vertical; line-height:1.55; }
-    button { cursor:pointer; }
-    button.primary { border-color:#0a84ff; background:#0a84ff; color:#fff; font-weight:700; }
-    button.secondary { margin-top:10px; background:transparent; color:#0a84ff; border-color:color-mix(in srgb,#0a84ff 55%,transparent); font-weight:700; }
-    button.delete-academy { margin-top:10px; background:transparent; color:#ff453a; border-color:color-mix(in srgb,#ff453a 55%,transparent); font-weight:700; }
-    button.danger { color:#fff; background:#ff453a; border-color:#ff453a; font-weight:700; }
-    .academy-delete-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid color-mix(in srgb,CanvasText 14%,transparent); }
-    .academy-delete-row:last-child { border-bottom:0; }
-    .academy-delete-info { min-width:0; flex:1; }
-    .academy-delete-row strong { display:block; word-break:break-word; }
-    .academy-status { margin-top:4px; font-size:13px; opacity:.68; }
-    .academy-delete-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
-    .academy-delete-row button { width:auto; flex:0 0 auto; padding:9px 11px; font-size:14px; }
-    .management-search { margin:0 0 10px; }
-    .management-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
-    .management-tabs button.active { background:#0a84ff; color:#fff; border-color:#0a84ff; font-weight:700; }
-    .forgot { display:block; text-align:center; margin-top:16px; color:#0a84ff; text-decoration:none; font-size:14px; }
-    .notice { border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13px; }
-    .error { background:color-mix(in srgb,#ff453a 15%,transparent); color:#ff6961; }
-    .success { background:color-mix(in srgb,#30d158 15%,transparent); color:#30d158; }
-    .modal { position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.48); }
-    .modal.open { display:flex; }
-    .modal-card { width:min(460px,100%); max-height:90dvh; overflow:auto; border-radius:24px; padding:24px; background:Canvas; color:CanvasText; border:1px solid color-mix(in srgb,CanvasText 22%,transparent); box-shadow:0 24px 80px rgba(0,0,0,.35); }
+    {% include "_auth.css" %}
+
     .modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
-    .modal-head h2 { margin:0; font-size:23px; }
-    .close { width:auto; padding:8px 11px; background:transparent; }
+    .modal-head h2 { margin:0; font-size:22px; }
+    .modal-head .close { width:auto; flex:none; padding:8px 14px; font-size:15px; }
     .step-title { font-weight:700; margin-bottom:8px; }
-    .muted { opacity:.65; font-size:13px; margin:0 0 14px; }
-    .hidden { display:none; }
-    .modal-actions { display:flex; gap:8px; }
-    .modal-actions button { flex:1; }
-    .academy-location-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .academy-location-row select { min-width:0; }
-    .academy-action-fields.hidden { display:none; }
-    .academy-action-notice-fields.hidden { display:none; }
+    .muted { margin:0 0 14px; }
+    .academy-location-row, .management-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .management-tabs { margin-bottom:8px; }
     .academy-notice-toggle { display:flex; align-items:center; gap:9px; margin:0 0 8px; font-size:15px; }
-    .academy-notice-toggle input { width:auto; margin:0; }
     .academy-notice-help { margin-bottom:0; }
-    .academy-search-results { max-height:210px; overflow:auto; margin:-4px 0 12px; border:1px solid color-mix(in srgb,CanvasText 18%,transparent); border-radius:14px; padding:6px; }
-    .academy-search-result { display:block; width:100%; text-align:left; border:0; border-radius:10px; padding:10px 11px; background:transparent; color:CanvasText; font-size:15px; }
-    .academy-search-result:hover { background:color-mix(in srgb,CanvasText 8%,transparent); }
-    .academy-search-result small { display:block; margin-top:3px; opacity:.62; font-size:12px; }
-
-    /* 모바일 학원관리 버튼만 컴팩트하게 표시 */
-    @media (max-width:600px) {
-      .academy-delete-row {
-        align-items:stretch;
-        flex-direction:column;
-        gap:8px;
-        padding:10px 0;
-      }
-
-      .academy-delete-actions {
-        display:grid;
-        grid-template-columns:repeat(4,minmax(0,1fr));
-        width:100%;
-        gap:5px;
-      }
-
-      .academy-delete-row button {
-        width:100%;
-        min-width:0;
-        padding:6px 8px;
-        font-size:12px;
-        line-height:1.2;
-        border-radius:10px;
-        white-space:nowrap;
-      }
-
-      #academyActionModal .modal-card {
-        padding:20px;
-      }
-
-      #academyActionModal .modal-card > div[style*="display:flex"] {
-        justify-content:flex-end;
-        gap:7px !important;
-      }
-
-      #academyActionModal .modal-card > div[style*="display:flex"] button {
-        flex:0 0 auto;
-        width:auto;
-        min-width:78px;
-        padding:9px 14px;
-        font-size:15px;
-        border-radius:11px;
-      }
-
-      #academyActionModal .modal-card > div[style*="display:flex"] button.secondary {
-        margin-top:0;
-      }
+    textarea { min-height:180px; }
+    .academy-search-results { max-height:210px; overflow:auto; margin:-4px 0 12px; border:1px solid var(--line); border-radius:12px; padding:6px; }
+    .academy-search-result { display:block; text-align:left; border:0; padding:10px 11px; }
+    .academy-search-result:hover { background:var(--blue-bg); }
+    .academy-search-result small, .academy-status { display:block; margin-top:3px; color:var(--muted); font-size:14px; font-weight:400; }
+    .academy-delete-row { padding:14px 0; border-bottom:1px solid var(--line); }
+    .academy-delete-row:last-child { border-bottom:0; }
+    .academy-delete-info { display:flex; align-items:baseline; gap:2px 10px; flex-wrap:wrap; margin-bottom:10px; }
+    .academy-delete-row strong { overflow-wrap:anywhere; }
+    .academy-status:last-child { margin-left:auto; font-weight:600; }
+    .academy-delete-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+    .academy-delete-actions button { padding:8px 2px; font-size:14px; }
+    #academyActionMessage { white-space:pre-line; font-size:15px; }
+    @media (max-width:360px) {
+      .academy-delete-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .academy-location-row select { padding-inline:6px; }
     }
-
   </style>
 </head>
 <body>
@@ -141,7 +69,7 @@
     <input name="password" type="password" autocomplete="current-password" placeholder="관리자 / 서브관리자 비밀번호" required>
     <button class="primary" type="submit">로그인</button>
     <button class="secondary" type="button" onclick="openRegister()">학원등록</button>
-    <button class="delete-academy" type="button" onclick="openDeleteAcademy()">학원관리</button>
+    <button type="button" onclick="openDeleteAcademy()">학원관리</button>
     <a class="forgot" href="#" onclick="openForgot(event)">비밀번호를 잊으셨나요?</a>
   </form>
 
@@ -230,7 +158,7 @@
         <p class="muted academy-notice-help">이 공지는 해당 학원의 메인 관리자가 사이트나 모바일 앱에 로그인할 때 표시됩니다.</p>
       </div>
 
-      <div style="display:flex; gap:10px; margin-top:14px;">
+      <div class="modal-actions">
         <button class="secondary" type="button" onclick="closeAcademyAction()">취소</button>
         <button id="academyActionConfirmButton" class="primary" type="button" onclick="confirmAcademyAction()">확인</button>
       </div>

@@ -1,0 +1,142 @@
+:root {
+  color-scheme: light;
+  color-scheme: only light;
+  --page: #f3f6fb;
+  --surface: #fff;
+  --subtle: #f5f8fc;
+  --text: #17263d;
+  --muted: #485b73;
+  --line: #d7e0eb;
+  --control: #8192a9;
+  --blue: #1956c5;
+  --blue-hover: #1145a6;
+  --blue-bg: #eaf2ff;
+  --green: #096344;
+  --green-bg: #def7eb;
+  --red: #ac2434;
+  --red-bg: #ffeaed;
+  --gray-bg: #e9eef4;
+  --amber: #814500;
+  --amber-bg: #fff3d8;
+  --shadow: 0 3px 12px rgba(30, 55, 89, .05);
+  --control-height: 44px;
+  --action-height: 48px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: 100%;
+  line-height: 1.5;
+  accent-color: var(--blue);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); }
+h1, h2 { line-height: 1.35; letter-spacing: -.025em; }
+h1, h2, .muted, .notice { word-break: keep-all; overflow-wrap: anywhere; }
+.card, .modal-card {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.muted { font-size: 14px; color: var(--muted); }
+.hidden { display: none; }
+a { color: var(--blue); }
+input, select, textarea, button, .issue {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  font: inherit;
+  line-height: 1.35;
+  border-radius: 11px;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  color: var(--text);
+}
+input:not([type="checkbox"]), select, button, .issue { min-height: var(--control-height); }
+input[type="checkbox"] { flex: none; width: 19px; height: 19px; padding: 0; cursor: pointer; }
+input::placeholder, textarea::placeholder { color: #586b83; opacity: 1; }
+textarea { width: 100%; resize: vertical; line-height: 1.55; }
+button, .issue {
+  cursor: pointer;
+  touch-action: manipulation;
+  font-weight: 600;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  color: #283e5c;
+}
+button.secondary, .issue {
+  background: var(--blue-bg);
+  border-color: #5881c6;
+  color: var(--blue-hover);
+}
+button.primary, button.tab-button.active, button.hour-button.selected, .management-tabs button.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  font-weight: 700;
+}
+button.danger { color: var(--red); background: #fff6f7; border-color: #cc6976; }
+button.primary.danger { background: var(--red); color: #fff; border-color: var(--red); }
+@media (hover: hover) {
+  :where(button:enabled):hover { background: var(--subtle); border-color: var(--blue); }
+  button.secondary:enabled:hover, .issue:hover { background: #dceaff; border-color: var(--blue); }
+  button.primary:enabled:hover, .tab-button.active:hover, .hour-button.selected:hover,
+  .management-tabs button.active:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+  button.danger:enabled:hover { background: var(--red-bg); border-color: var(--red); }
+  button.primary.danger:enabled:hover { background: #901928; border-color: #901928; }
+}
+input:disabled, select:disabled, textarea:disabled, button:disabled,
+button.primary:disabled, button.primary.danger:disabled {
+  background: var(--gray-bg);
+  border-color: #bac6d4;
+  color: var(--muted);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  cursor: not-allowed;
+}
+:focus-visible, .status-picker-shell:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.modal, .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(19, 36, 61, .4);
+}
+.modal.open, .modal-backdrop.active { display: flex; }
+.modal-card {
+  width: min(520px, 100%);
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 22px;
+  box-shadow: 0 18px 60px rgba(19, 36, 61, .18);
+}
+/* 버튼의 여백은 바깥에서 정해 같은 줄의 높이와 너비를 맞춘다. */
+.modal-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 18px;
+}
+.modal-actions > button {
+  width: 100%;
+  min-height: var(--action-height);
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.modal-actions > button:only-child { justify-self: end; width: min(120px, 100%); }
+@media (max-width: 480px) {
+  .modal { padding: 12px; }
+  .modal-card { padding: 18px 16px; }
+}

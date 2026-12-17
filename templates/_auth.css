@@ -1,0 +1,48 @@
+{% include "_theme.css" %}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.card {
+  width: min(440px, 100%);
+  padding: 30px;
+  border-radius: 22px;
+  box-shadow: 0 12px 40px rgba(30, 55, 89, .09);
+}
+h1 { margin: 0 0 6px; font-size: 27px; }
+p { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
+input:not([type="checkbox"]), select, textarea, button, .issue { width: 100%; }
+input:not([type="checkbox"]), select, textarea { margin-bottom: 12px; }
+input:not([type="checkbox"]), select, .card > button, .issue, .modal-card button.primary {
+  min-height: var(--action-height);
+}
+.card > button, .issue { font-weight: 700; }
+.card > button + button, .issue { margin-top: 10px; }
+.issue { display: grid; place-items: center; text-decoration: none; }
+.forgot, .back {
+  display: block;
+  margin-top: 18px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.notice {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.error { color: var(--red); background: var(--red-bg); }
+.success { color: var(--green); background: var(--green-bg); }
+@media (max-width: 480px) {
+  body { padding: 14px; }
+  .card { padding: 24px 18px; }
+  h1 { font-size: 24px; }
+}
