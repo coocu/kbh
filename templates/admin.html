@@ -27,6 +27,8 @@
     .card { padding:20px; }
     h2 { margin:0 0 14px; font-size:20px; }
     .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+    #tab-rooms .row > label.muted { display:flex; align-items:center; gap:5px; }
+    #tab-rooms .row input[type="number"] { width:82px; }
     .room { padding:12px 0; border-bottom:1px solid var(--line); }
     .room:last-child { border-bottom:0; }
     .room-main { min-width:0; flex:1; overflow-wrap:anywhere; }
@@ -47,7 +49,7 @@
     .room-actions button { padding-inline:7px; }
     .scroll { overflow:auto; }
     .compact-list { max-height:260px; overflow:auto; }
-    .grow { flex:1; min-width:140px; }
+    .grow, #authorizedUserCategoryFilter { flex:1; min-width:140px; }
     table { width:100%; border-collapse:collapse; font-size:14px; }
     th, td { text-align:left; padding:11px 9px; border-bottom:1px solid var(--line); vertical-align:middle; }
     th { background:var(--gray-bg); color:#344960; font-weight:700; white-space:nowrap; }
@@ -96,10 +98,12 @@
       gap:8px;
       align-items:end;
     }
-    .field label { display:block; margin-bottom:5px; }
     .field { min-width:0; }
-    .field input, .field select { width:100%; }
+    .policy-grid > .field, .grid-2 > .field { align-self:stretch; display:flex; flex-direction:column; }
+    .field label { display:block; flex:1; margin-bottom:5px; }
+    .field input, .field select { display:block; flex:none; width:100%; }
     .inline-check { display:flex; gap:7px; align-items:center; min-height:var(--control-height); }
+    .policy-grid > .inline-check { align-self:end; }
     .weekday-checks { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin-top:10px; }
     .weekday-check { display:flex; flex-direction:column; align-items:center; gap:7px; font-weight:700; }
     .weekday-check input { width:20px; height:20px; min-height:20px; margin:0; padding:0; }
@@ -363,6 +367,7 @@
       h2 { font-size:18px; }
       .member-card-head > button { flex:none; padding:8px 10px; font-size:14px; }
       .policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 8px; }
+      #tab-members .inline-check { grid-column:1 / -1; }
       .hour-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
       .hour-button { padding:8px 2px; }
 
@@ -518,10 +523,10 @@
         <div class="row">
           <input id="newRoomName" placeholder="예: 연습실 1" style="flex:1;min-width:170px">
           <label class="muted">오픈
-            <input id="newRoomOpenHour" type="number" min="0" max="23" value="0" style="width:82px">
+            <input id="newRoomOpenHour" type="number" min="0" max="23" value="0">
           </label>
           <label class="muted">마감
-            <input id="newRoomCloseHour" type="number" min="1" max="24" value="24" style="width:82px">
+            <input id="newRoomCloseHour" type="number" min="1" max="24" value="24">
           </label>
           <button class="primary" onclick="createRoom()">추가</button>
         </div>
@@ -531,10 +536,10 @@
             사전예약 설정
           </label>
           <label class="muted">예약 오픈
-            <input id="newRoomAdvanceOpenHour" type="number" min="0" max="23" value="20" style="width:82px" disabled>
+            <input id="newRoomAdvanceOpenHour" type="number" min="0" max="23" value="20" disabled>
           </label>
           <label class="muted">최대
-            <input id="newRoomAdvanceDays" type="number" min="1" max="90" value="3" style="width:70px" disabled> 일
+            <input id="newRoomAdvanceDays" type="number" min="1" max="90" value="3" disabled> 일
           </label>
         </div>
         <div class="muted">시간은 1시간 단위입니다. 24는 다음 날 00:00을 뜻합니다.</div>

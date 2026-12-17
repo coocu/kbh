@@ -30,9 +30,11 @@
     .academy-delete-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
     .academy-delete-actions button { padding:8px 2px; font-size:14px; }
     #academyActionMessage { white-space:pre-line; font-size:15px; }
+    @media (max-width:400px) {
+      .academy-location-row select { padding-inline:6px 26px; background-position:right 6px center; }
+    }
     @media (max-width:360px) {
       .academy-delete-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
-      .academy-location-row select { padding-inline:6px; }
     }
   </style>
 </head>

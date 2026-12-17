@@ -17,8 +17,9 @@ body {
 h1 { margin: 0 0 6px; font-size: 27px; }
 p { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
 input:not([type="checkbox"]), select, textarea, button, .issue { width: 100%; }
-input:not([type="checkbox"]), select, textarea { margin-bottom: 12px; }
-input:not([type="checkbox"]), select, .card > button, .issue, .modal-card button.primary {
+input:not([type="checkbox"]), select { height: var(--action-height); }
+input:not([type="checkbox"]), select, textarea { display: block; margin-bottom: 12px; }
+.card > button, .issue, .modal-card button.primary {
   min-height: var(--action-height);
 }
 .card > button, .issue { font-weight: 700; }
